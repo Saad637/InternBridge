@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, FileUp, Lock, MessageSquare, Plus, Send } from 'lucide-react';
 import { api, errorMessage } from '../../api/client.js';
+import { useAutoRefresh } from '../../hooks/useFetch.js';
 import { openProtectedFile } from '../../hooks/useBlobUrl.js';
 import Card from '../../components/ui/Card.jsx';
 import Badge from '../../components/ui/Badge.jsx';
@@ -291,6 +292,18 @@ export default function DocumentsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // New deadlines and review decisions appear without a refresh. Only the lists are reloaded,
+  // so a form the student is filling in keeps what they typed.
+  useAutoRefresh(async () => {
+    try {
+      const [subs, dl] = await Promise.all([api.get('/submissions', { params: { limit: 100 } }), api.get('/me/deadlines')]);
+      setSubmissions(subs.data.items);
+      setDeadlines(dl.data.deadlines);
+    } catch {
+      /* keep what is on screen */
+    }
+  });
 
   if (submissions === null) return <Spinner />;
 

@@ -139,6 +139,7 @@ async function updateAcademic(student, changes, req) {
   const before = { regNo: student.regNo, program: String(student.program), semester: student.semester, section: student.section };
   const { reason, ...fields } = changes;
 
+
   if (fields.program && String(fields.program) !== String(student.program)) {
     if (!mongoose.isValidObjectId(fields.program)) throw ApiError.badRequest('Unknown program.');
     const program = await Program.findById(fields.program);

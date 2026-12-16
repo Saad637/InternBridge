@@ -25,7 +25,7 @@ async function overview(scope) {
   const byProgramMap = new Map();
   for (const s of students) {
     const code = s.program?.code ?? 'Unknown';
-    const row = byProgramMap.get(code) ?? { program: code, seeking: 0, interning: 0, rejected: 0 };
+    const row = byProgramMap.get(code) ?? { program: code, seeking: 0, interning: 0, rejected: 0, completed: 0 };
     row[s.internshipStatus] += 1;
     byProgramMap.set(code, row);
   }
@@ -74,6 +74,7 @@ async function overview(scope) {
       seeking: students.filter((s) => s.internshipStatus === 'seeking').length,
       interning: students.filter((s) => s.internshipStatus === 'interning').length,
       rejected: students.filter((s) => s.internshipStatus === 'rejected').length,
+      completed: students.filter((s) => s.internshipStatus === 'completed').length,
       withoutSupervisor: students.length - withSupervisor.length,
     },
     byProgram,

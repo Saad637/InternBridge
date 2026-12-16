@@ -5,6 +5,7 @@ const TONES = {
   amber: 'bg-amber-400/15 text-amber-300',
   rose: 'bg-rose-400/15 text-rose-300',
   gold: 'bg-gold/15 text-gold ring-1 ring-inset ring-gold/40',
+  sky: 'bg-sky-400/15 text-sky-300',
 };
 
 export default function Badge({ tone = 'slate', children }) {

@@ -200,9 +200,10 @@ async function review(submission, user, { decision, comment }, req) {
   if (INTERNSHIP_GATE_DOCS.includes(submission.docType) && ['approved', 'rejected'].includes(submission.status)) {
     const studentId = submission.student._id ?? submission.student;
     if (submission.status === 'approved') {
-      await StudentProfile.updateOne({ _id: studentId }, { internshipStatus: 'interning' });
+      // A student whose internship is already completed keeps that status (history is not rewritten).
+      await StudentProfile.updateOne({ _id: studentId, internshipStatus: { $ne: 'completed' } }, { internshipStatus: 'interning' });
     } else if (!(await Submission.exists({ student: studentId, docType: { $in: INTERNSHIP_GATE_DOCS }, status: 'approved' }))) {
-      await StudentProfile.updateOne({ _id: studentId }, { internshipStatus: 'rejected' });
+      await StudentProfile.updateOne({ _id: studentId, internshipStatus: { $ne: 'completed' } }, { internshipStatus: 'rejected' });
     }
   }
 

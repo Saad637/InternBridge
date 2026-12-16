@@ -74,6 +74,20 @@ const createDeadlineSchema = z
   .object({
     docType,
     program: objectId.optional(),
+    // Optional narrower scope: one semester (class), one section, one batch. Empty = everyone.
+    semester: z.coerce.number().int().min(1).max(12).optional(),
+    section: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z]{1,3}$/, 'Section must be letters only, like A or B.')
+      .transform((v) => v.toUpperCase())
+      .optional(),
+    batch: z
+      .string()
+      .trim()
+      .regex(/^(FA|SP|SU)\d{2}$/i, 'Batch must look like FA24 or SP25.')
+      .transform((v) => v.toUpperCase())
+      .optional(),
     weekNo: weekNo.optional(),
     dueAt: z.coerce.date(),
   })

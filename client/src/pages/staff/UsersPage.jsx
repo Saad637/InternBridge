@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RotateCcw, Upload, UserPlus, UsersRound } from 'lucide-react';
 import { api, errorMessage } from '../../api/client.js';
+import { studentIdentityErrors } from '../../config/studentIdentity.js';
 import { useFetch } from '../../hooks/useFetch.js';
 import Card from '../../components/ui/Card.jsx';
 import Badge from '../../components/ui/Badge.jsx';
@@ -69,7 +70,9 @@ export function parseStudentRows(cells, programs) {
     if (!name || !email || !regNo || !semester) errors.push(`Line ${line}: needs name, email, regNo, program and semester.`);
     else if (!program) errors.push(`Line ${line}: unknown program "${programCode}".`);
     else if (!Number.isInteger(Number(semester))) errors.push(`Line ${line}: semester must be a number.`);
-    else rows.push({ name, email, regNo, program, semester: Number(semester), ...(section ? { section } : {}), line });
+    else if (Object.keys(studentIdentityErrors({ email, regNo, programCode })).length) {
+      errors.push(`Line ${line}: ${Object.values(studentIdentityErrors({ email, regNo, programCode })).join(' ')}`);
+    } else rows.push({ name, email, regNo, program, semester: Number(semester), ...(section ? { section } : {}), line });
   });
   return { rows, errors };
 }
@@ -181,12 +184,20 @@ function StudentForm({ programs, onCreated }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  // Registration number = start of the email, and its program code = the chosen program.
+  const programCode = programs.find((p) => p._id === form.program)?.code ?? '';
+  const identity = studentIdentityErrors({ email: form.email, regNo: form.regNo, programCode });
+  const identityOk = Object.keys(identity).length === 0;
 
   async function submit(e) {
     e.preventDefault();
+    if (!identityOk) {
+      setError('Fix the highlighted fields: the registration number, email and program must match.');
+      return;
+    }
     setBusy(true);
     setError('');
-    const body = { ...form, semester: Number(form.semester) };
+    const body = { ...form, regNo: form.regNo.trim().toUpperCase(), semester: Number(form.semester) };
     if (!body.section) delete body.section;
     try {
       const { data } = await api.post('/users/students', body);
@@ -204,9 +215,9 @@ function StudentForm({ programs, onCreated }) {
     <form onSubmit={submit} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Full name" value={form.name} onChange={set('name')} required />
-        <Input label="University email" type="email" placeholder="fa24-bcs-080@isbstudent.comsats.edu.pk" value={form.email} onChange={set('email')} required />
-        <Input label="Registration no." placeholder="FA24-BCS-080" value={form.regNo} onChange={set('regNo')} required />
-        <Select label="Program" value={form.program} onChange={set('program')} required>
+        <Input label="University email" type="email" placeholder="fa24-bcs-080@isbstudent.comsats.edu.pk" error={identity.email} value={form.email} onChange={set('email')} required />
+        <Input label="Registration no." placeholder="FA24-BCS-080" hint="Must match the start of the email, e.g. FA24-BCS-080." error={identity.regNo} value={form.regNo} onChange={set('regNo')} required />
+        <Select label="Program" error={identity.program} value={form.program} onChange={set('program')} required>
           <option value="">Choose…</option>
           {programs.map((p) => (
             <option key={p._id} value={p._id}>
@@ -220,7 +231,7 @@ function StudentForm({ programs, onCreated }) {
       <Alert tone="error">{error}</Alert>
       <TempPasswordNotice {...(notice ?? {})} onClose={() => setNotice(null)} />
       {notice && <Alert tone="info">Next step: the student's Program Incharge assigns a Faculty Supervisor (Supervisor assignments). The student cannot submit documents until then.</Alert>}
-      <Button type="submit" loading={busy}>
+      <Button type="submit" loading={busy} disabled={!identityOk}>
         <UserPlus className="h-4 w-4" /> Create student account
       </Button>
     </form>

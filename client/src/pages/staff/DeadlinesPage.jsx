@@ -8,6 +8,8 @@ import Button from '../../components/ui/Button.jsx';
 import Input from '../../components/ui/Input.jsx';
 import Select from '../../components/ui/Select.jsx';
 import Alert from '../../components/ui/Alert.jsx';
+import DateTimeInput from '../../components/ui/DateTimeInput.jsx';
+import { toast } from '../../components/ui/Toast.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import DataTable from '../../components/DataTable.jsx';
 import { DOCUMENTS, docByType } from '../../config/documents.js';
@@ -15,25 +17,44 @@ import { DOCUMENTS, docByType } from '../../config/documents.js';
 // <input type="datetime-local"> gives local time without a zone; Date turns it into a real moment.
 export const toIso = (local) => new Date(local).toISOString();
 
-function CreateDeadline({ programs, onSaved }) {
-  const [form, setForm] = useState({ docType: 'agreement', program: '', weekNo: '', dueAt: '' });
+// "BCS · semester 7 · section A · FA24", or "All students" when nothing narrows it.
+export function scopeLabel(d) {
+  const parts = [d.program?.code ?? 'All programs'];
+  if (d.semester) parts.push(`semester ${d.semester}`);
+  if (d.section) parts.push(`section ${d.section}`);
+  if (d.batch) parts.push(d.batch);
+  return parts.join(' · ');
+}
+
+const SEMESTERS = Array.from({ length: 12 }, (_, i) => i + 1);
+
+// A deadline can be for everyone, or only for one program, semester (class), section and/or batch.
+// Several deadlines for the same document can exist side by side for different groups.
+function CreateDeadline({ programs, facets, onSaved }) {
+  const [form, setForm] = useState({ docType: 'agreement', program: '', semester: '', section: '', batch: '', weekNo: '', dueAt: '' });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const weekly = docByType[form.docType].weekly;
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  // Section letters (A, B...) and batches (FA24...) that students in scope actually have.
+  const sections = [...new Set((facets?.sections ?? []).map((x) => x.replace(/^\d+/, '')))].sort();
+  const batches = facets?.batches ?? [];
 
   async function save(e) {
     e.preventDefault();
     setBusy(true);
-    setError('');
     const body = { docType: form.docType, dueAt: toIso(form.dueAt) };
     if (form.program) body.program = form.program;
+    if (form.semester) body.semester = Number(form.semester);
+    if (form.section) body.section = form.section;
+    if (form.batch) body.batch = form.batch;
     if (weekly && form.weekNo) body.weekNo = Number(form.weekNo);
     try {
       await api.post('/deadlines', body);
+      toast.success(`Deadline added for ${docByType[form.docType].label.toLowerCase()}.`);
       setForm({ ...form, weekNo: '', dueAt: '' });
       onSaved();
     } catch (err) {
-      setError(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -44,7 +65,7 @@ function CreateDeadline({ programs, onSaved }) {
       <h2 className="mb-4 flex items-center gap-2 font-semibold text-white">
         <CalendarPlus className="h-5 w-5 text-accent" /> New deadline
       </h2>
-      <form onSubmit={save} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+      <form onSubmit={save} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
         <Select label="Document" value={form.docType} onChange={(e) => setForm({ ...form, docType: e.target.value })}>
           {DOCUMENTS.map((d) => (
             <option key={d.type} value={d.type}>
@@ -60,15 +81,36 @@ function CreateDeadline({ programs, onSaved }) {
             </option>
           ))}
         </Select>
-        {weekly ? <Input label="Week" type="number" min="1" max="20" value={form.weekNo} onChange={(e) => setForm({ ...form, weekNo: e.target.value })} required /> : <div className="hidden lg:block" />}
-        <Input label="Due" type="datetime-local" value={form.dueAt} onChange={(e) => setForm({ ...form, dueAt: e.target.value })} required />
+        <Select label="Semester" value={form.semester} onChange={set('semester')}>
+          <option value="">All semesters</option>
+          {SEMESTERS.map((n) => (
+            <option key={n} value={n}>
+              Semester {n}
+            </option>
+          ))}
+        </Select>
+        <Select label="Section" value={form.section} onChange={set('section')}>
+          <option value="">All sections</option>
+          {sections.map((x) => (
+            <option key={x} value={x}>
+              Section {x}
+            </option>
+          ))}
+        </Select>
+        <Select label="Batch" value={form.batch} onChange={set('batch')}>
+          <option value="">All batches</option>
+          {batches.map((b) => (
+            <option key={b.value} value={b.value}>
+              {b.label ?? b.value}
+            </option>
+          ))}
+        </Select>
+        {weekly && <Input label="Week" type="number" min="1" max="20" value={form.weekNo} onChange={set('weekNo')} required />}
+        <DateTimeInput className="sm:col-span-2" label="Due" value={form.dueAt} onChange={set('dueAt')} required />
         <Button type="submit" loading={busy}>
           Add deadline
         </Button>
       </form>
-      <div className="mt-3">
-        <Alert tone="error">{error}</Alert>
-      </div>
     </Card>
   );
 }
@@ -81,18 +123,17 @@ function DeadlineEditor({ deadline, onDone }) {
   const [search, setSearch] = useState('');
   const [studentId, setStudentId] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const students = useFetch(mode === 'extend' && search.trim().length >= 2 ? '/students' : null, { search: search.trim(), limit: 10 });
 
   async function save() {
     setBusy(true);
-    setError('');
     try {
       if (mode === 'move') await api.patch(`/deadlines/${deadline._id}`, { dueAt: toIso(dueAt), reason });
       else await api.post(`/deadlines/${deadline._id}/extensions`, { studentId, until: toIso(dueAt), reason });
+      toast.success(mode === 'move' ? 'Deadline moved.' : 'Extension saved for the student.');
       onDone();
     } catch (err) {
-      setError(errorMessage(err));
+      toast.error(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -102,7 +143,7 @@ function DeadlineEditor({ deadline, onDone }) {
     <Card className="space-y-4 p-5">
       <p className="text-sm text-white">
         {docByType[deadline.docType]?.label}
-        {deadline.weekNo ? ` (week ${deadline.weekNo})` : ''} · {deadline.program?.code ?? 'All programs'}
+        {deadline.weekNo ? ` (week ${deadline.weekNo})` : ''} · {scopeLabel(deadline)}
       </p>
       <div role="tablist" className="flex gap-2">
         {[
@@ -129,9 +170,8 @@ function DeadlineEditor({ deadline, onDone }) {
           )}
         </div>
       )}
-      <Input label={mode === 'move' ? 'New due date' : 'Extended until'} type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
+      <DateTimeInput label={mode === 'move' ? 'New due date' : 'Extended until'} value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
       <Input label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
-      <Alert tone="error">{error}</Alert>
       <div className="flex gap-2">
         <Button onClick={save} loading={busy} disabled={!dueAt || reason.trim().length < 3 || (mode === 'extend' && !studentId)}>
           Save
@@ -147,12 +187,13 @@ function DeadlineEditor({ deadline, onDone }) {
 export default function DeadlinesPage() {
   const { data, error, reload } = useFetch('/deadlines');
   const programs = useFetch('/academics/programs').data?.items ?? [];
+  const facets = useFetch('/students/facets').data;
   const [editing, setEditing] = useState(null);
   const now = Date.now();
 
   const columns = [
     { key: 'doc', label: 'Document', render: (d) => `${docByType[d.docType]?.label ?? d.docType}${d.weekNo ? ` (week ${d.weekNo})` : ''}` },
-    { key: 'program', label: 'Program', render: (d) => d.program?.code ?? 'All' },
+    { key: 'program', label: 'Applies to', render: (d) => scopeLabel(d) },
     {
       key: 'dueAt',
       label: 'Due',
@@ -184,7 +225,7 @@ export default function DeadlinesPage() {
     <>
       <PageHeader eyebrow="Internship Incharge" title="Deadlines" subtitle="After a deadline, students can only view that document. Move the date or extend it for one student to unlock editing." chip={data ? data.deadlines.length : null} />
       <div className="space-y-6">
-        <CreateDeadline programs={programs} onSaved={reload} />
+        <CreateDeadline programs={programs} facets={facets} onSaved={reload} />
         <Alert tone="error">{error}</Alert>
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">

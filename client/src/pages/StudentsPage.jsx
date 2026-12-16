@@ -8,7 +8,7 @@ import { Spinner } from '../components/ui/Spinner.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { INTERNSHIP_STATUS, statusInfo } from '../config/internshipStatus.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { useFetch } from '../hooks/useFetch.js';
+import { useFetch, useRefreshTick } from '../hooks/useFetch.js';
 import StudentFilters, { EMPTY_FILTERS, filterParams } from '../components/StudentFilters.jsx';
 import AgreementFields from '../components/AgreementFields.jsx';
 import FileViewer from '../components/FileViewer.jsx';
@@ -73,6 +73,8 @@ export default function StudentsPage() {
   }, []);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  // Reloads the list on its own, so a status change (e.g. internship completed) shows without a refresh.
+  const tick = useRefreshTick();
 
   useEffect(() => {
     let alive = true;
@@ -84,7 +86,7 @@ export default function StudentsPage() {
     return () => {
       alive = false;
     };
-  }, [filters, status, page]);
+  }, [filters, status, page, tick]);
 
   const pages = data ? Math.max(1, Math.ceil(data.total / LIMIT)) : 1;
 

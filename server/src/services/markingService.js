@@ -134,6 +134,9 @@ async function release(student, req) {
   result.releasedAt = new Date();
   result.releasedBy = req.user._id;
   await result.save();
+  // Releasing the final marks is how the Internship Incharge "releases" the student:
+  // the internship is now completed. Every record (documents, marks, assignments) is kept.
+  await StudentProfile.updateOne({ _id: student._id }, { internshipStatus: 'completed' });
   await logAudit({ req, action: AUDIT_ACTIONS.MARKS_RELEASED, entityType: 'Result', entityId: result._id, after: { student: String(student._id), total: result.total } });
   return result;
 }

@@ -11,6 +11,7 @@ import StudentsPage from './pages/StudentsPage.jsx';
 import ProfilePage from './pages/student/ProfilePage.jsx';
 import DocumentsPage from './pages/student/DocumentsPage.jsx';
 import OpportunitiesPage from './pages/student/OpportunitiesPage.jsx';
+import MyMarksPage from './pages/student/MyMarksPage.jsx';
 import UsersPage from './pages/staff/UsersPage.jsx';
 import ReviewQueuePage from './pages/staff/ReviewQueuePage.jsx';
 import AssignmentsPage from './pages/staff/AssignmentsPage.jsx';
@@ -31,6 +32,7 @@ const PAGES = {
   '/profile': ProfilePage,
   '/documents': DocumentsPage,
   '/opportunities': OpportunitiesPage,
+  '/my-marks': MyMarksPage,
   '/reviews': ReviewQueuePage,
   '/assignments': AssignmentsPage,
   '/marks': MarksPage,

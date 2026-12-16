@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, Briefcase, Building2, CalendarClock, ExternalLink, Lock, Search, Sparkles } from 'lucide-react';
 import { api } from '../../api/client.js';
+import { useRefreshTick } from '../../hooks/useFetch.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import Card from '../../components/ui/Card.jsx';
 import Badge from '../../components/ui/Badge.jsx';
@@ -10,11 +11,13 @@ import PageHeader from '../../components/PageHeader.jsx';
 import CompletenessBar from '../../components/CompletenessBar.jsx';
 import { DOCUMENTS, STATUS, approvedInternship } from '../../config/documents.js';
 import { statusInfo } from '../../config/internshipStatus.js';
+import InternshipStageCard from '../../components/InternshipStageCard.jsx';
 
 // Loads a list and gives [] if the call fails, so one failing panel never breaks the page.
 // Pass null as the path to skip loading.
 function useList(path, key) {
   const [list, setList] = useState(null);
+  const tick = useRefreshTick({ enabled: Boolean(path) }); // keeps deadlines and documents current
   useEffect(() => {
     if (!path) return undefined;
     let alive = true;
@@ -25,7 +28,7 @@ function useList(path, key) {
     return () => {
       alive = false;
     };
-  }, [path, key]);
+  }, [path, key, tick]);
   return list;
 }
 
@@ -228,7 +231,8 @@ export default function StudentDashboard() {
   const deadlines = useList('/me/deadlines', 'deadlines');
   const submissions = useList('/submissions?limit=100', 'items');
   const status = statusInfo(me.profile?.internshipStatus);
-  const interning = me.profile?.internshipStatus === 'interning';
+  // A completed internship keeps the "doing an internship" panel (documents stay viewable).
+  const interning = ['interning', 'completed'].includes(me.profile?.internshipStatus);
   // Students already doing an internship no longer see the opportunities board.
   const opportunities = useList(interning ? null : '/opportunities', 'opportunities');
   // The internship agreement (or, for older students, their approved registration form).
@@ -249,6 +253,7 @@ export default function StudentDashboard() {
         }
         chip={me.completeness ? `Profile ${me.completeness.percent}%` : null}
       />
+      <InternshipStageCard status={me.profile?.internshipStatus} />
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
         <SeekingPanel active={!interning} completeness={me.completeness} opportunities={interning ? undefined : opportunities} intake={intake} />
         <InterningPanel active={interning} intake={intake} submissions={submissions ?? []} deadlines={deadlines} />

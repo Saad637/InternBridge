@@ -93,7 +93,7 @@ export default function AnalyticsPage() {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <Stat label="Students" value={students.total} />
-        <Stat label="Doing an internship" value={students.interning} note={students.total ? `${Math.round((students.interning / students.total) * 100)}% of students` : null} />
+        <Stat label="Doing an internship" value={students.interning} note={[students.total ? `${Math.round((students.interning / students.total) * 100)}% of students` : null, students.completed ? `${students.completed} completed` : null].filter(Boolean).join(' · ') || null} />
         <Stat label="Looking for an internship" value={students.seeking} note={students.rejected ? `${students.rejected} registration rejected (not counted)` : null} />
         <Stat label="Without a supervisor" value={students.withoutSupervisor} />
         <Stat label="Average marks" value={marks.average ?? '–'} note={`${marks.complete} complete, ${marks.released} released`} />
@@ -110,6 +110,7 @@ export default function AnalyticsPage() {
             { key: 'seeking', label: 'Looking' },
             { key: 'interning', label: 'Interning' },
             { key: 'rejected', label: 'Rejected' },
+            { key: 'completed', label: 'Completed' },
           ]}
         >
           <BarChart data={byProgram} barCategoryGap="30%">
@@ -120,7 +121,8 @@ export default function AnalyticsPage() {
             <Legend {...legend} />
             <Bar dataKey="seeking" name="Looking" stackId="s" fill={SERIES[0]} stroke="#0f1442" strokeWidth={2} />
             <Bar dataKey="interning" name="Interning" stackId="s" fill={SERIES[1]} stroke="#0f1442" strokeWidth={2} />
-            <Bar dataKey="rejected" name="Rejected" stackId="s" fill={SERIES[2]} stroke="#0f1442" strokeWidth={2} radius={BAR_RADIUS} />
+            <Bar dataKey="rejected" name="Rejected" stackId="s" fill={SERIES[2]} stroke="#0f1442" strokeWidth={2} />
+            <Bar dataKey="completed" name="Completed" stackId="s" fill={SERIES[3]} stroke="#0f1442" strokeWidth={2} radius={BAR_RADIUS} />
           </BarChart>
         </ChartCard>
 

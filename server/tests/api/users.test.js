@@ -64,18 +64,52 @@ describe('Incharge creates student accounts', () => {
     const dup = await request(app)
       .post('/api/v1/users/students')
       .set('Authorization', `Bearer ${inchargeToken}`)
-      .send(newStudent({ regNo: 'FA22-BCS-051' }));
+      .send(newStudent({ name: 'Someone Else' }));
     expect(dup.status).toBe(409);
+    expect(await User.countDocuments({ email: 'fa22-bcs-050@university.edu.pk' })).toBe(1);
   });
 
   test('duplicate registration number gives 409 and rolls back the user', async () => {
-    await request(app).post('/api/v1/users/students').set('Authorization', `Bearer ${inchargeToken}`).send(newStudent());
-    const dup = await request(app)
+    // An older record already holds this registration number under another login.
+    await StudentProfile.create({ user: world.users.committee._id, regNo: 'FA22-BCS-050', program: world.programs.bscs._id, department: world.departments.cs._id, semester: 5 });
+    const dup = await request(app).post('/api/v1/users/students').set('Authorization', `Bearer ${inchargeToken}`).send(newStudent());
+    expect(dup.status).toBe(409);
+    expect(await User.findOne({ email: 'fa22-bcs-050@university.edu.pk' })).toBeNull();
+  });
+
+  test('the registration number must equal the email prefix (any letter case)', async () => {
+    const ok = await request(app).post('/api/v1/users/students').set('Authorization', `Bearer ${inchargeToken}`).send(newStudent({ regNo: 'fa22-bcs-050' }));
+    expect(ok.status).toBe(201);
+    const bad = await request(app)
       .post('/api/v1/users/students')
       .set('Authorization', `Bearer ${inchargeToken}`)
-      .send(newStudent({ email: 'other@university.edu.pk' }));
-    expect(dup.status).toBe(409);
-    expect(await User.findOne({ email: 'other@university.edu.pk' })).toBeNull();
+      .send(newStudent({ email: 'fa22-bcs-060@university.edu.pk', regNo: 'FA22-BCS-061' }));
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.message).toMatch(/must start with the registration number: fa22-bcs-061@/);
+    expect(bad.body.error.details).toEqual([expect.objectContaining({ field: 'email' })]);
+    expect(await User.findOne({ email: 'fa22-bcs-060@university.edu.pk' })).toBeNull();
+  });
+
+  test("the program code in the registration number must be the selected program's code", async () => {
+    const res = await request(app)
+      .post('/api/v1/users/students')
+      .set('Authorization', `Bearer ${inchargeToken}`)
+      .send(newStudent({ email: 'fa22-bee-050@university.edu.pk', regNo: 'FA22-BEE-050' })); // program is still BSCS
+    expect(res.status).toBe(400);
+    expect(res.body.error.details).toEqual([expect.objectContaining({ field: 'program' })]);
+    // The same student with the matching program is accepted: codes come from the database.
+    const ok = await request(app)
+      .post('/api/v1/users/students')
+      .set('Authorization', `Bearer ${inchargeToken}`)
+      .send(newStudent({ email: 'fa22-bee-050@university.edu.pk', regNo: 'FA22-BEE-050', program: String(world.programs.bsee._id) }));
+    expect(ok.status).toBe(201);
+  });
+
+  test('a badly formed registration number is refused', async () => {
+    for (const regNo of ['BCS-050', 'FA22BCS050', 'FA22-BCS-5']) {
+      const res = await request(app).post('/api/v1/users/students').set('Authorization', `Bearer ${inchargeToken}`).send(newStudent({ email: `${regNo.toLowerCase()}@university.edu.pk`, regNo }));
+      expect([regNo, res.status]).toEqual([regNo, 400]);
+    }
   });
 
   test('a role field in the body is rejected, so nobody can create an HOD through this route', async () => {
@@ -101,13 +135,17 @@ describe('Incharge creates student accounts', () => {
       .send({
         students: [
           newStudent(),
-          newStudent({ email: 'b@university.edu.pk', regNo: 'FA22-BCS-052' }),
+          newStudent({ email: 'fa22-bcs-052@university.edu.pk', regNo: 'FA22-BCS-052' }),
           newStudent({ email: 'c@gmail.com', regNo: 'FA22-BCS-053' }),
+          newStudent({ email: 'fa22-bcs-054@university.edu.pk', regNo: 'FA22-BCS-055' }),
         ],
       });
     expect(res.status).toBe(201);
     expect(res.body.created).toHaveLength(2);
-    expect(res.body.failed).toEqual([expect.objectContaining({ row: 3, email: 'c@gmail.com' })]);
+    expect(res.body.failed).toEqual([
+      expect.objectContaining({ row: 3, email: 'c@gmail.com' }),
+      expect.objectContaining({ row: 4, error: expect.stringMatching(/must start with the registration number/) }),
+    ]);
   });
 });
 

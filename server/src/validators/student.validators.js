@@ -64,14 +64,29 @@ const academicUpdateSchema = z
   .strict()
   .refine((d) => d.regNo || d.program || d.semester || d.section, { message: 'Change at least one field.' });
 
+// Pakistani mobile number: 03XX-XXXXXXX, also accepted as 03XXXXXXXXX, +92 3XX XXXXXXX or
+// 0092 3XX XXXXXXX (spaces and dashes are ignored). It is always saved as 03XX-XXXXXXX.
+const PK_MOBILE = /^(?:\+92|0092|0)(3\d{2})(\d{7})$/;
+const PHONE_MESSAGE = 'Enter a Pakistani mobile number like 0300-1234567 or +92 300 1234567.';
+const pakistaniMobile = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s-]/g, ''))
+  .refine((v) => PK_MOBILE.test(v), PHONE_MESSAGE)
+  .transform((v) => v.replace(PK_MOBILE, '0$1-$2'));
+
+// CNIC in the standard format XXXXX-XXXXXXX-X (13 digits with both dashes).
+const CNIC_PATTERN = /^\d{5}-\d{7}-\d$/;
+const cnic = z.string().trim().regex(CNIC_PATTERN, 'CNIC must be 13 digits in the format 12345-1234567-1.');
+
 // Fields a student may edit about themself. Anything else (regNo, program, ...) is refused with 400.
 const ownProfileSchema = z
   .object({
-    phone: z.string().trim().regex(/^\+?[0-9 -]{7,20}$/, 'Enter a valid phone number.').optional(),
-    cnic: z.string().trim().regex(/^\d{5}-?\d{7}-?\d$/, 'CNIC must look like 12345-1234567-1.').optional(),
+    phone: pakistaniMobile.optional(),
+    cnic: cnic.optional(),
     skills: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
   })
   .strict()
   .refine((d) => Object.keys(d).length > 0, { message: 'Send at least one field.' });
 
-module.exports = { studentListOptions, STUDENT_SORTS, studentParams, facultyParams, listStudentsQuery, listFacultyQuery, academicUpdateSchema, ownProfileSchema };
+module.exports = { PK_MOBILE, CNIC_PATTERN, studentListOptions, STUDENT_SORTS, studentParams, facultyParams, listStudentsQuery, listFacultyQuery, academicUpdateSchema, ownProfileSchema };

@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   UsersRound,
   Award,
+  Trophy,
   CalendarClock,
   UserCog,
   SlidersHorizontal,
@@ -25,6 +26,7 @@ export const NAV_ITEMS = [
   // Student
   { path: '/profile', tone: 'bg-sky-500', label: 'My profile', icon: UserRound, permissions: ['profile:update_own'] },
   { path: '/documents', tone: 'bg-teal-500', label: 'My documents', icon: FileText, permissions: ['documents:upload_own'] },
+  { path: '/my-marks', tone: 'bg-pink-500', label: 'My marks', icon: Trophy, permissions: ['marks:read_own'] },
   { path: '/opportunities', tone: 'bg-amber-500', label: 'Opportunities', icon: Briefcase, permissions: ['opportunities:read', 'opportunities:manage'], hideWhenInterning: true },
 
   // Staff
@@ -40,7 +42,7 @@ export const NAV_ITEMS = [
 ];
 
 // A student who is already doing an internship (staff are never "interning").
-export const isInterningStudent = (me) => me?.profile?.internshipStatus === 'interning' && !me?.permissions?.includes('opportunities:manage');
+export const isInterningStudent = (me) => ['interning', 'completed'].includes(me?.profile?.internshipStatus) && !me?.permissions?.includes('opportunities:manage');
 
 // The menu items a user may see.
 export function visibleNavItems(can, me) {

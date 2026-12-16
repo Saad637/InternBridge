@@ -11,6 +11,8 @@ import Alert from '../../components/ui/Alert.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import DataTable from '../../components/DataTable.jsx';
+import CopyLinkBox from '../../components/CopyLinkBox.jsx';
+import { toast } from '../../components/ui/Toast.jsx';
 import StudentFilters, { EMPTY_FILTERS, filterParams } from '../../components/StudentFilters.jsx';
 import { EVALUATORS, checkMarks, slotForRole } from '../../config/marking.js';
 import { statusInfo } from '../../config/internshipStatus.js';
@@ -104,7 +106,7 @@ function StudentMarks({ student, onChanged }) {
   const { user, can } = useAuth();
   const { data, error, loading, reload } = useFetch(`/students/${student._id}/evaluations`);
   const [correcting, setCorrecting] = useState(null);
-  const [message, setMessage] = useState(null);
+  const [siteLink, setSiteLink] = useState(null); // the link just generated, shown with a Copy button
   const slot = slotForRole(user.role);
   const canAward = can('marks:award_committee', 'marks:award_incharge', 'marks:award_faculty');
 
@@ -115,14 +117,20 @@ function StudentMarks({ student, onChanged }) {
   };
 
   async function act(path, success) {
-    setMessage(null);
     try {
       const { data: res } = await api.post(path);
-      setMessage({ tone: 'success', text: success(res) });
+      toast.success(success(res));
       refresh();
+      return res;
     } catch (err) {
-      setMessage({ tone: 'error', text: errorMessage(err) });
+      toast.error(errorMessage(err));
+      return null;
     }
+  }
+
+  async function sendSiteLink() {
+    const res = await act(`/students/${student._id}/site-links`, () => 'Link created and emailed to the site supervisor.');
+    if (res?.url) setSiteLink(res.url);
   }
 
   if (loading && !data) return <Spinner />;
@@ -176,15 +184,15 @@ function StudentMarks({ student, onChanged }) {
       {canAward && slot && myMax > 0 && <MyMarks key={mine?._id ?? 'new'} studentId={student._id} slot={slot} max={myMax} evaluation={mine} onChanged={refresh} />}
       {canAward && slot && myMax === 0 && <Alert tone="info">The current marking policy gives your role no marks.</Alert>}
 
-      <Alert tone={message?.tone}>{message?.text}</Alert>
+      {siteLink && <CopyLinkBox url={siteLink} />}
       <div className="flex flex-wrap gap-2">
         {can('sitelinks:manage') && (
-          <Button variant="secondary" onClick={() => act(`/students/${student._id}/site-links`, (res) => `Link emailed to the site supervisor: ${res.url}`)}>
+          <Button variant="secondary" onClick={sendSiteLink}>
             <Link2 className="h-4 w-4" /> Send site supervisor link
           </Button>
         )}
         {can('marks:release') && complete && !released && (
-          <Button onClick={() => act(`/students/${student._id}/marks/release`, () => 'Marks released. The student can see them now.')}>
+          <Button onClick={() => act(`/students/${student._id}/marks/release`, () => 'Marks released. The internship is now marked as completed, and the student can see the marks.')}>
             <Send className="h-4 w-4" /> Release to student
           </Button>
         )}
