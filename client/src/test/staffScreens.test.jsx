@@ -171,6 +171,19 @@ describe('Review queue', () => {
     expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
   });
 
+  test('an uploaded file shows as its name with View and Download buttons, not a preview', async () => {
+    const log = { ...item, docType: 'weekly_log', weekNo: 3, form: undefined, file: { key: 'k3', originalName: 'week-3-log.pdf', mimeType: 'application/pdf' } };
+    const get = mockGet({ '/submissions': { items: [log], total: 1 } });
+    const { container } = renderWithAuth(<ReviewQueuePage />, { auth: staff('faculty_supervisor', ['documents:review']) });
+    await userEvent.click(await screen.findByRole('button', { name: /Review/ }));
+    expect(screen.getByText('week-3-log.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /View file/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download/ })).toBeInTheDocument();
+    expect(container.querySelector('iframe, img')).toBeNull();
+    // Nothing is fetched until a button is pressed.
+    expect(get.mock.calls.some(([p]) => p.endsWith('/file'))).toBe(false);
+  });
+
   test('search, filters and sort are sent to the server together; Clear filters resets them', async () => {
     const get = mockGet({
       '/students/facets': { programs: [{ _id: 'p1', code: 'BCS', name: 'BS CS' }], sections: ['5A', '7A'], batches: [{ value: 'FA24', label: 'Fall 2024' }], sessions: [{ value: 'FA', label: 'Fall' }] },
