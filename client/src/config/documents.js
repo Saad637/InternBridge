@@ -4,7 +4,7 @@
 // approves; supervisors and incharges read it as fields. The weekly logs come right after the proposal,
 // and the internship certificate is always the last document.
 export const DOCUMENTS = [
-  { type: 'agreement', label: 'Internship agreement', needsForm: true, needsFile: false, allowsFile: true, weekly: false, chain: ['Internship Incharge'], help: 'Got an offer? Fill in your internship details first: company, dates and your site supervisor. You can also attach the signed agreement. You do not need a supervisor for this one. Once the Internship Incharge approves it you move to "Doing an internship" and get a Faculty Supervisor.' },
+  { type: 'agreement', label: 'Internship agreement', needsForm: true, needsFile: false, allowsFile: false, weekly: false, chain: ['Internship Incharge'], help: 'Got an offer? Fill in your internship details first: company, dates and your site supervisor. You do not need a supervisor for this one. Once the Internship Incharge approves it you move to "Doing an internship" and get a Faculty Supervisor.' },
   { type: 'proposal', label: 'Internship proposal', needsFile: true, weekly: false, chain: ['Faculty Supervisor'], help: 'What you plan to work on.' },
   { type: 'weekly_log', label: 'Weekly log', needsFile: true, weekly: true, chain: ['Faculty Supervisor'], help: 'One log for every week of the internship.' },
   { type: 'final_report', label: 'Final report', needsFile: true, weekly: false, chain: ['Faculty Supervisor'], help: 'Your site supervisor also reads this before marking you.' },

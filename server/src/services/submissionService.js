@@ -3,7 +3,7 @@
 // Student side:  save a draft (form and/or file) -> submit. Editing is only allowed while the
 //                document is a draft or "changes requested", AND the deadline has not passed.
 // Reviewer side: each document type has a chain of stages (constants/documents.js).
-//                The internship agreement (a form, optional signed file) goes to the Internship
+//                The internship agreement (a form only, no file) goes to the Internship
 //                Incharge only, and needs no supervisor. The certificate goes Faculty Supervisor,
 //                then the office (Internship Incharge or Committee). Other documents: Faculty only.
 //                The internship registration (intake) form is retired: it cannot be started,

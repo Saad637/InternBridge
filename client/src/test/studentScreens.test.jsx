@@ -207,15 +207,15 @@ describe('No supervisor yet', () => {
     expect(within(row).getByText('with Internship Incharge')).toBeInTheDocument();
   });
 
-  test('a draft agreement is a form with fields and an optional signed copy', async () => {
+  test('a draft agreement is a form with fields only, no file picker', async () => {
     const submission = { _id: 's10', docType: 'agreement', status: 'draft', form: { companyName: 'Acme' }, reviews: [] };
     mockGet({ '/submissions': { items: [submission] }, '/me/deadlines': { deadlines: [] } });
     renderWithAuth(<DocumentsPage />, { auth: studentAuth() });
     await userEvent.click((await screen.findByText('Internship agreement')).closest('button'));
     expect(screen.getByText(/Approved by: Internship Incharge\./)).toBeInTheDocument();
     expect(screen.getByLabelText('Company name')).toHaveValue('Acme');
-    expect(screen.getByText(/Signed agreement \(optional\)/)).toBeInTheDocument();
-    expect(screen.getByLabelText('File for Internship agreement')).toBeInTheDocument();
+    expect(screen.queryByText(/Signed agreement/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('File for Internship agreement')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Submit for review/ })).toBeEnabled();
   });
 });

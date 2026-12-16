@@ -3,8 +3,8 @@
 // "office"   = the Internship Incharge OR an Internship Committee member covering the student's program.
 // "incharge" = the Internship Incharge only.
 //
-// The internship agreement comes first, before the student has a supervisor. It is a form
-// (company, dates, site supervisor) that reviewers read as fields, with an optional signed copy:
+// The internship agreement comes first, before the student has a supervisor. It is a form only
+// (company, dates, site supervisor), with no file: reviewers read it as fields.
 // student fills in the agreement -> Internship Incharge approves -> a Faculty Supervisor is
 // assigned (assignments need an approved agreement) -> every other document goes to that supervisor.
 //
@@ -26,8 +26,8 @@ const DOC_TYPES = Object.freeze({
 // mimeTypes: optional, narrows the upload types allowed for that document (default: all of utils/storage.js).
 const DOC_RULES = Object.freeze({
   [DOC_TYPES.INTAKE]: { label: 'Internship registration form', needsFile: false, allowsFile: true, needsForm: true, weekly: false, chain: ['incharge'], retired: true },
-  // allowsFile: the student may also attach the signed agreement (PDF/image), but it is optional.
-  [DOC_TYPES.AGREEMENT]: { label: 'Internship agreement', needsFile: false, allowsFile: true, needsForm: true, weekly: false, chain: ['incharge'] },
+  // A form only: no file is uploaded or shown, staff read the details as fields.
+  [DOC_TYPES.AGREEMENT]: { label: 'Internship agreement', needsFile: false, allowsFile: false, needsForm: true, weekly: false, chain: ['incharge'] },
   [DOC_TYPES.PROPOSAL]: { label: 'Internship proposal', needsFile: true, needsForm: false, weekly: false, chain: ['faculty'] },
   [DOC_TYPES.WEEKLY_LOG]: { label: 'Weekly log', needsFile: true, needsForm: false, weekly: true, chain: ['faculty'] },
   [DOC_TYPES.FINAL_REPORT]: { label: 'Final report', needsFile: true, needsForm: false, weekly: false, chain: ['faculty'] },

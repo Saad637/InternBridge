@@ -132,7 +132,7 @@ describe('Review queue', () => {
     await userEvent.click(screen.getByRole('button', { name: /Approve/ }));
     expect(post).toHaveBeenCalledWith('/submissions/sub1/review', { decision: 'approve' });
   });
-  test('the Incharge reads the agreement as fields and sees the signed copy inside the page', async () => {
+  test('the Incharge reads the agreement as fields only, never as a file', async () => {
     const withFile = { ...item, awaiting: 'incharge', file: { key: 'k1', originalName: 'agreement.pdf', mimeType: 'application/pdf' } };
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -147,17 +147,17 @@ describe('Review queue', () => {
     // Each detail is its own labelled field.
     expect(screen.getByText('Job title')).toBeInTheDocument();
     expect(screen.getByText('Backend Intern')).toBeInTheDocument();
-    const preview = await screen.findByTitle('Signed agreement (optional attachment) preview');
-    expect(preview).toHaveAttribute('src', 'blob:preview');
-    expect(get).toHaveBeenCalledWith('/submissions/sub1/file', { responseType: 'blob' });
-    expect(screen.getByRole('button', { name: /Download/ })).toBeInTheDocument();
+    // Even when an older agreement has a file, staff are not shown it.
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalledWith('/submissions/sub1/file', expect.anything());
   });
 
-  test('an agreement without a signed copy is decided from its fields', async () => {
+  test('an agreement is decided from its fields', async () => {
     mockGet({ '/submissions': { items: [{ ...item, awaiting: 'incharge' }], total: 1 } });
     renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
     await userEvent.click(await screen.findByRole('button', { name: /Review/ }));
-    expect(screen.getByText(/No signed copy attached/)).toBeInTheDocument();
+    expect(screen.getByText('Company')).toBeInTheDocument();
+    expect(screen.getByText('Acme')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Approve/ })).toBeEnabled();
   });
 
@@ -168,6 +168,7 @@ describe('Review queue', () => {
     renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
     await userEvent.click(await screen.findByRole('button', { name: /Review/ }));
     expect(screen.getByText(/sent before agreements became a form/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
   });
 
   test('search, filters and sort are sent to the server together; Clear filters resets them', async () => {

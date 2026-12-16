@@ -11,7 +11,7 @@ describe('approval chains', () => {
     expect(DOC_RULES.agreement.chain).toEqual(['incharge']);
     expect(DOC_RULES.agreement.needsForm).toBe(true);
     expect(DOC_RULES.agreement.needsFile).toBe(false);
-    expect(DOC_RULES.agreement.allowsFile).toBe(true);
+    expect(DOC_RULES.agreement.allowsFile).toBe(false); // fields only, no file
     expect(STAGE_REVIEWERS.incharge).toEqual([ROLES.INTERNSHIP_INCHARGE]);
     expect(DOC_RULES.intake.retired).toBe(true);
     expect(DOC_RULES.intake.chain).toEqual(['incharge']);

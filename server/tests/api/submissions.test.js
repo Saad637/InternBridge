@@ -96,16 +96,17 @@ describe('Internship agreement (a form): straight to the Internship Incharge', (
     expect((await as('faculty').get('/api/v1/submissions?awaiting=me')).body.total).toBe(0);
   });
 
-  test('the signed registration form can be attached (optional)', async () => {
+  test('the agreement is fields only: a file is refused', async () => {
     const res = await request(app)
       .post('/api/v1/submissions')
       .set(auth('student2'))
       .field('docType', 'agreement')
       .field('form', JSON.stringify(INTAKE))
-      .attach('file', PDF, { filename: 'registration.pdf', contentType: 'application/pdf' });
-    expect(res.status).toBe(201);
-    expect(res.body.submission.file.originalName).toBe('registration.pdf');
-    expect((await as('student2').post(`/api/v1/submissions/${res.body.submission._id}/submit`)).status).toBe(200);
+      .attach('file', PDF, { filename: 'agreement.pdf', contentType: 'application/pdf' });
+    expect(res.status).toBe(400);
+    const ok = await as('student2').post('/api/v1/submissions', { docType: 'agreement', form: INTAKE });
+    expect(ok.status).toBe(201);
+    expect((await as('student2').post(`/api/v1/submissions/${ok.body.submission._id}/submit`)).status).toBe(200);
   });
 
   test('request changes needs a comment, sends it back, and resubmitting goes to the Incharge again', async () => {

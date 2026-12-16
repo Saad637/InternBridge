@@ -9,7 +9,7 @@ Eight changes, all on the branch `feature/eight-modifications`.
 | 3 | **Weekly logs** now sit right after the Internship proposal and before the Final report. | `DocumentsPage.jsx` (`WeeklyLogs`) |
 | 4 | New **Internship certificate**, always the last document. PDF, PNG or JPG only (DOCX is refused on the client and the server). Faculty Supervisor, then the office (Internship Incharge or Committee) review it. Staff see it on the Students page too. | `DOC_RULES.internship_certificate`, `submissionService.js` (`assertFileType`) |
 | 6 | Students who are **already doing an internship** no longer see Opportunities: menu link, dashboard block and page are hidden, and `GET /opportunities` returns 403 `INTERNING` for them. Staff and seeking students are unchanged; nothing is deleted. | `navigation.js`, `StudentDashboard.jsx`, `OpportunitiesPage.jsx`, `opportunityService.js` |
-| 7 | The **Internship agreement** is now a form (company, job title, address, dates, mode, site supervisor) with an optional signed copy. It goes straight to the Internship Incharge, needs no supervisor, and its approval moves the student to "Doing an internship". Reviewers and supervisors read it as **individual fields** (Review queue, and Students page: click a student). Site supervisor links, marking and the evaluation page read the details from it. | `DOC_RULES.agreement`, `services/internshipDetails.js`, `components/AgreementFields.jsx` |
+| 7 | The **Internship agreement** is now a form only (company, job title, address, dates, mode, site supervisor); no file is uploaded, and staff never see a PDF for it. It goes straight to the Internship Incharge, needs no supervisor, and its approval moves the student to "Doing an internship". Reviewers and supervisors read it as **individual fields** (Review queue, and Students page: click a student). Site supervisor links, marking and the evaluation page read the details from it. | `DOC_RULES.agreement`, `services/internshipDetails.js`, `components/AgreementFields.jsx` |
 | 8 | **Co-supervisors removed** from the workflow: only a primary supervisor can be assigned (`type: 'co'` is refused), the Type selector and column are gone, and the current-assignments list and the student's supervisor show primary rows only. Old co-supervisor rows are **kept** as history. | `assignment.validators.js`, `assignmentService.js`, `me.routes.js`, `AssignmentsPage.jsx` |
 
 ## Existing data
@@ -18,7 +18,7 @@ No migration is needed and nothing is deleted.
 
 - Approved registration forms still count everywhere an approved agreement does.
 - An older agreement that was half-way through the old route (Faculty, then office) now waits for the Internship Incharge.
-- An older agreement that is only a PDF shows a note in the Review queue; the Incharge can request changes so the student fills in the details.
+- An older agreement that is only a PDF shows a note in the Review queue (the PDF itself is not shown); the Incharge can request changes so the student fills in the form.
 - Batch comes from the registration number (FA24-BCS-005 is Fall 2024), so there is no new field.
 
 ## How to test

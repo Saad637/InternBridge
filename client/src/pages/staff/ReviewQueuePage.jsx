@@ -61,14 +61,10 @@ export function ReviewPanel({ submission, onDone }) {
       {submission.form && <h3 className="text-sm font-semibold text-slate-100">{isGate(submission) ? 'Internship agreement details' : 'Form details'}</h3>}
       <AgreementFields form={submission.form} />
       {isGate(submission) && !submission.form && (
-        <Alert tone="info">This agreement was sent before agreements became a form, so it has only the uploaded file. Press Request changes to ask the student to fill in the details.</Alert>
+        <Alert tone="info">This agreement was sent before agreements became a form, so it has no details to show. Press Request changes to ask the student to fill in the agreement form.</Alert>
       )}
-      {submission.file ? (
-        <FileViewer path={`/submissions/${submission._id}/file`} file={submission.file} title={isGate(submission) ? 'Signed agreement (optional attachment)' : 'Uploaded file'} />
-      ) : (
-        isGate(submission) &&
-        submission.form && <p className="text-xs text-muted">No signed copy attached. The details above are what you approve.</p>
-      )}
+      {/* The agreement (and an older registration form) is read as fields only: no file is shown. */}
+      {submission.file && !isGate(submission) && <FileViewer path={`/submissions/${submission._id}/file`} file={submission.file} title="Uploaded file" />}
 
       {submission.reviews?.length > 0 && (
         <ul className="space-y-1 text-sm">
