@@ -111,9 +111,20 @@ export default function ReviewQueuePage() {
   }, [selectedId]);
 
   const columns = [
-    { key: 'student', label: 'Student', render: (s) => <span className="font-medium text-white">{s.student?.user?.name}</span> },
-    { key: 'regNo', label: 'Reg. no.', render: (s) => <span className="font-mono text-xs">{s.student?.regNo}</span> },
-    { key: 'program', label: 'Program', render: (s) => `${s.student?.program?.code ?? ''} ${s.student?.semester ?? ''}${s.student?.section ?? ''}`.trim() },
+    // Name, reg. no. and program in one cell, so the whole row fits without a side scrollbar.
+    {
+      key: 'student',
+      label: 'Student',
+      render: (s) => (
+        <span className="block">
+          <span className="block font-medium text-white">{s.student?.user?.name}</span>
+          <span className="block font-mono text-xs text-muted">
+            {s.student?.regNo}
+            {s.student?.program?.code ? ` · ${s.student.program.code} ${s.student?.semester ?? ''}${s.student?.section ?? ''}` : ''}
+          </span>
+        </span>
+      ),
+    },
     { key: 'doc', label: 'Document', render: (s) => (s.form?.companyName ? `${docLabel(s)}: ${s.form.companyName}` : docLabel(s)) },
     { key: 'submittedAt', label: 'Submitted', render: (s) => (s.submittedAt ? new Date(s.submittedAt).toLocaleDateString() : '–') },
     {
@@ -136,8 +147,9 @@ export default function ReviewQueuePage() {
       {loading && !data ? (
         <Spinner />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className="lg:col-span-2">
+        // The list uses the full width (no side scrollbar); the review panel opens below it.
+        <div className="space-y-6">
+          <div>
             <DataTable
               columns={columns}
               rows={items}
@@ -146,7 +158,7 @@ export default function ReviewQueuePage() {
               selectedKey={selectedId}
             />
           </div>
-          <div className="lg:col-span-3" ref={panel}>
+          <div ref={panel}>
             {selected ? (
               <ReviewPanel
                 key={selected._id}
