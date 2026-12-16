@@ -38,13 +38,13 @@ describe('GET /analytics/overview', () => {
 
     const all = await get('incharge', '/api/v1/analytics/overview');
     expect(all.status).toBe(200);
-    expect(all.body.students).toEqual({ total: 3, seeking: 2, interning: 1, rejected: 0, withoutSupervisor: 2 });
+    expect(all.body.students).toEqual({ total: 3, seeking: 2, interning: 1, rejected: 0, completed: 0, withoutSupervisor: 2 });
     expect(all.body.marks.average).toBe(63.5);
     expect(all.body.marks.distribution.find((b) => b.label === '80-89').count).toBe(1);
 
     const hod = await get('hod', '/api/v1/analytics/overview');
     expect(hod.body.students.total).toBe(2); // the two CS students
-    expect(hod.body.byProgram).toEqual([{ program: 'BCS', seeking: 1, interning: 1, rejected: 0 }]);
+    expect(hod.body.byProgram).toEqual([{ program: 'BCS', seeking: 1, interning: 1, rejected: 0, completed: 0 }]);
     expect(hod.body.documents.find((d) => d.docType === 'intake')).toMatchObject({ approved: 1, submitted: 0 });
     expect(hod.body.marks).toMatchObject({ complete: 1, released: 1, average: 82 });
     expect(hod.body.workload).toEqual([{ name: expect.any(String), students: 1 }]);

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../api/client.js';
+import { useRefreshTick } from '../hooks/useFetch.js';
 import { visibleNavItems } from '../config/navigation.js';
 import Card from '../components/ui/Card.jsx';
 import Badge from '../components/ui/Badge.jsx';
@@ -12,6 +13,7 @@ import StudentDashboard from './student/StudentDashboard.jsx';
 // Fetches a "total" from a list endpoint. Shows "–" if the call fails (for example, no permission).
 function useTotal(path, enabled) {
   const [total, setTotal] = useState(null);
+  const tick = useRefreshTick({ enabled });
   useEffect(() => {
     if (!enabled) return undefined;
     let alive = true;
@@ -22,7 +24,7 @@ function useTotal(path, enabled) {
     return () => {
       alive = false;
     };
-  }, [path, enabled]);
+  }, [path, enabled, tick]);
   return total;
 }
 

@@ -103,7 +103,7 @@ export default function LoginPage() {
       <div className="relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between lg:p-10">
         {/* Campus photo (public/campus.jpg, supplied by the project owner). Replace the file to change it. */}
         <div className="absolute inset-0 bg-gradient-to-br from-[#1b3a6b] via-[#14285a] to-ink-950" />
-        <img src={CAMPUS_PHOTO} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover object-[30%_100%]" />
+        <img src={CAMPUS_PHOTO} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover object-[66%_50%]" />
         {/* Dark overlay so the white headline stays readable on any photo */}
         <div className="absolute inset-0 bg-gradient-to-b from-ink-950/40 via-transparent to-ink-950/85" />
         <div className="absolute inset-0 bg-gradient-to-r from-ink-950/50 to-transparent" />

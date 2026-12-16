@@ -1,6 +1,7 @@
 // Site Supervisor links: the Site Supervisor has no account. The Internship
 // Incharge or the student's Faculty Supervisor generates a one-time link and
-// it is emailed to the site supervisor named on the approved intake form.
+// it is emailed to the site supervisor named on the approved internship agreement
+// (or, for older students, on their approved registration form).
 //
 // Security:
 // - The raw token (64 hex characters, 256 bits of randomness) exists only in the email/URL.
@@ -14,10 +15,12 @@ const env = require('../config/env');
 const { sendMail } = require('../utils/mailer');
 const { SiteLink, Submission, Evaluation, StudentProfile } = require('../models');
 const { withinScope } = require('./scopeService');
+const { approvedInternshipDetails } = require('./internshipDetails');
 const { logAudit, AUDIT_ACTIONS } = require('./auditService');
 
 // Documents that must be approved before the site supervisor is asked for marks.
-const SITE_LINK_REQUIRES = Object.freeze(['intake', 'final_report']);
+// The internship agreement (or a retired registration form) is checked separately, see createLink.
+const SITE_LINK_REQUIRES = Object.freeze(['final_report']);
 const TOKEN_FORMAT = /^[a-f0-9]{64}$/;
 
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
@@ -31,13 +34,14 @@ async function approvedDocs(studentId) {
 // POST /students/:studentId/site-links
 async function createLink(student, req) {
   const approved = await approvedDocs(student._id);
-  const missing = SITE_LINK_REQUIRES.filter((t) => !approved.has(t));
+  const details = await approvedInternshipDetails(student._id);
+  const missing = [...(details ? [] : ['agreement']), ...SITE_LINK_REQUIRES.filter((t) => !approved.has(t))];
   if (missing.length) throw ApiError.conflict(`These documents must be approved first: ${missing.join(', ')}.`);
   if (await Evaluation.exists({ student: student._id, evaluatorRole: 'site', status: 'finalized' })) {
     throw ApiError.conflict('The Site Supervisor has already finalized marks for this student.');
   }
 
-  const { siteSupervisorName, siteSupervisorEmail } = approved.get('intake').form;
+  const { siteSupervisorName, siteSupervisorEmail } = details.form;
   const now = new Date();
   await SiteLink.updateMany({ student: student._id, revokedAt: null, usedAt: null }, { revokedAt: now });
 

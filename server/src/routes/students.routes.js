@@ -26,6 +26,11 @@ router.get(
   }
 );
 
+// The choices for the search / filter menus (programs, sections, batches) of students in scope.
+router.get('/facets', authorizePermission(P.PROFILE_READ, P.PROFILE_READ_OWN), attachScope, async (req, res) => {
+  res.json(await studentService.listFacets(req.scope.studentFilter));
+});
+
 router.get(
   '/:studentId',
   authorizePermission(P.PROFILE_READ, P.PROFILE_READ_OWN),

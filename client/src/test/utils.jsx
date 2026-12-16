@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { MockAuthProvider } from '../auth/AuthContext.jsx';
+import { Toaster } from '../components/ui/Toast.jsx';
 
 // Builds an auth value like the real AuthProvider gives, from a role and permission list.
 export function fakeAuth({ user = null, permissions = [], ...rest } = {}) {
@@ -30,6 +31,7 @@ export function renderWithAuth(ui, { auth, route = '/', path = '*', extraRoutes 
           {extraRoutes}
         </Routes>
       </MemoryRouter>
+      <Toaster />
     </MockAuthProvider>
   );
 }

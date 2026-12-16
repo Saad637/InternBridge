@@ -2,18 +2,21 @@
 //
 // Rules:
 // - A student gets a supervisor only after the Internship Incharge has approved their
-//   internship registration (intake) form.
+//   internship agreement (or, for older students, their retired registration form).
 // - Both the students and the faculty member must be inside the caller's scope
 //   (a Program Incharge can only use their own program's students and faculty).
-// - A student has at most one active PRIMARY supervisor, and may also have co-supervisors.
+// - A student has exactly one active PRIMARY supervisor. Co-supervisors are no longer assigned;
+//   older co-supervisor rows are kept as history and are not shown in the active lists.
 // - Rows are never deleted. Ending or reassigning sets isActive=false and
 //   effectiveTo, so the full history stays visible.
 // - Every change is written to the audit log.
 const ApiError = require('../utils/ApiError');
-const { SupervisorAssignment, StudentProfile, FacultyProfile, User, Submission } = require('../models');
+const { SupervisorAssignment, StudentProfile, FacultyProfile, User } = require('../models');
 const { ROLES } = require('../constants/roles');
 const { withinScope } = require('./scopeService');
 const { logAudit, AUDIT_ACTIONS } = require('./auditService');
+const { studentsWithApprovedInternship } = require('./internshipDetails');
+const { studentListFilter, sortedStudentIds, withBatch } = require('./studentService');
 
 const POPULATE = [
   { path: 'student', select: 'regNo program semester section', populate: { path: 'user', select: 'name email' } },
@@ -43,9 +46,8 @@ async function loadSupervisorInScope(scope, facultyId) {
 
 const regNosOf = (students, ids) => students.filter((s) => ids.has(String(s._id))).map((s) => s.regNo);
 
-// Students whose internship registration (intake) form is approved.
-const approvedIntakeStudents = (studentIds) =>
-  Submission.find({ docType: 'intake', status: 'approved', ...(studentIds ? { student: { $in: studentIds } } : {}) }).distinct('student');
+// Students whose internship agreement (or retired registration form) is approved.
+const approvedIntakeStudents = studentsWithApprovedInternship;
 
 async function assertIntakesApproved(students) {
   const approved = new Set((await approvedIntakeStudents(students.map((s) => s._id))).map(String));
@@ -54,7 +56,7 @@ async function assertIntakesApproved(students) {
     throw new ApiError(
       409,
       'INTAKE_NOT_APPROVED',
-      `These students' internship registration is not approved by the Internship Incharge yet: ${regNosOf(students, waiting).join(', ')}.`
+      `These students' internship agreement is not approved by the Internship Incharge yet: ${regNosOf(students, waiting).join(', ')}.`
     );
   }
 }
@@ -95,7 +97,8 @@ async function createAssignments(scope, data, req) {
   }
 
   // A student with a supervisor is never "seeking". Approval already set this; this keeps older data right too.
-  await StudentProfile.updateMany({ _id: { $in: studentIds } }, { internshipStatus: 'interning' });
+  // A completed internship stays completed.
+  await StudentProfile.updateMany({ _id: { $in: studentIds }, internshipStatus: { $ne: 'completed' } }, { internshipStatus: 'interning' });
 
   for (const a of created) {
     await logAudit({
@@ -205,6 +208,8 @@ async function endAssignment(scope, assignmentId, reason, req) {
 async function listAssignments(scope, q) {
   const visibleStudents = await StudentProfile.find(scope.studentFilter).distinct('_id');
   const filter = { student: { $in: visibleStudents }, isActive: q.active };
+  // Only primary supervisors are part of the active workflow. Ended rows (history) keep every type.
+  if (q.active) filter.type = 'primary';
   if (q.studentId) filter.student = { $in: visibleStudents.filter((id) => String(id) === q.studentId) };
   if (q.facultyId) {
     const profile = await FacultyProfile.findById(q.facultyId).select('user');
@@ -224,25 +229,20 @@ async function historyForStudent(student) {
 
 // GET /assignments/unassigned: students in scope whose registration is approved
 // but who have no active primary supervisor yet (the "ready for a supervisor" list).
+// Accepts the same search / filter / sort options as GET /students.
 async function listUnassigned(scope, q) {
   const assigned = await SupervisorAssignment.find({ isActive: true, type: 'primary' }).distinct('student');
   const approved = await approvedIntakeStudents();
-  const filter = { _id: { $nin: assigned, $in: approved } };
-  if (q.program) filter.program = q.program;
+  const filter = { ...(await studentListFilter(q)), _id: { $nin: assigned, $in: approved } };
   if (q.semester) filter.semester = q.semester;
-  const finalFilter = withinScope(scope.studentFilter, filter);
-  const [items, total] = await Promise.all([
-    StudentProfile.find(finalFilter)
-      .sort({ regNo: 1 })
-      .skip((q.page - 1) * q.limit)
-      .limit(q.limit)
-      .populate([
-        { path: 'user', select: 'name email' },
-        { path: 'program', select: 'code name' },
-      ]),
-    StudentProfile.countDocuments(finalFilter),
+  const ids = await sortedStudentIds(withinScope(scope.studentFilter, filter), q.sort, q.order);
+  const pageIds = ids.slice((q.page - 1) * q.limit, q.page * q.limit);
+  const rows = await StudentProfile.find({ _id: { $in: pageIds } }).populate([
+    { path: 'user', select: 'name email' },
+    { path: 'program', select: 'code name' },
   ]);
-  return { items, total, page: q.page, limit: q.limit };
+  const byId = new Map(rows.map((r) => [String(r._id), r]));
+  return { items: pageIds.map((id) => byId.get(String(id))).filter(Boolean).map(withBatch), total: ids.length, page: q.page, limit: q.limit };
 }
 
 module.exports = { createAssignments, reassign, endAssignment, listAssignments, historyForStudent, listUnassigned };

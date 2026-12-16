@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { api, errorMessage } from '../api/client.js';
 import Card from '../components/ui/Card.jsx';
 import Badge from '../components/ui/Badge.jsx';
@@ -7,6 +7,52 @@ import Alert from '../components/ui/Alert.jsx';
 import { Spinner } from '../components/ui/Spinner.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import { INTERNSHIP_STATUS, statusInfo } from '../config/internshipStatus.js';
+import { useAuth } from '../auth/AuthContext.jsx';
+import { useFetch, useRefreshTick } from '../hooks/useFetch.js';
+import StudentFilters, { EMPTY_FILTERS, filterParams } from '../components/StudentFilters.jsx';
+import AgreementFields from '../components/AgreementFields.jsx';
+import FileViewer from '../components/FileViewer.jsx';
+import { STATUS, approvedInternship } from '../config/documents.js';
+
+// The internship agreement (as readable fields) and the internship certificate of one student,
+// for the Faculty Supervisor and the incharges. Read only: decisions are made in the Review queue.
+function StudentInternship({ student, onClose }) {
+  const docs = useFetch('/submissions', { studentId: student._id, limit: 100 });
+  const items = docs.data?.items ?? [];
+  const agreement = approvedInternship(items) ?? items.find((s) => s.docType === 'agreement');
+  const certificate = items.find((s) => s.docType === 'internship_certificate');
+  return (
+    <Card className="mt-4 space-y-5 p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted">{student.regNo}</p>
+          <h2 className="text-lg font-bold text-white">{student.user?.name}</h2>
+          <p className="text-sm text-muted">
+            {student.program?.code} · Section {student.semester}
+            {student.section}
+            {student.batch ? ` · ${student.batch.label}` : ''}
+          </p>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close details" className="rounded-lg p-1.5 text-muted hover:bg-ink-800">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <Alert tone="error">{docs.error}</Alert>
+      <section className="space-y-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+          Internship agreement {agreement && <Badge tone={STATUS[agreement.status]?.tone}>{STATUS[agreement.status]?.label}</Badge>}
+        </h3>
+        {docs.loading && !docs.data ? <Spinner /> : agreement?.form ? <AgreementFields form={agreement.form} /> : <p className="text-sm text-muted">No internship details yet.</p>}
+      </section>
+      <section className="space-y-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+          Internship certificate {certificate && <Badge tone={STATUS[certificate.status]?.tone}>{STATUS[certificate.status]?.label}</Badge>}
+        </h3>
+        {certificate?.file ? <FileViewer path={`/submissions/${certificate._id}/file`} file={certificate.file} title="Internship certificate" /> : <p className="text-sm text-muted">Not uploaded yet.</p>}
+      </section>
+    </Card>
+  );
+}
 
 const LIMIT = 20;
 const STATUS_FILTERS = [{ value: '', label: 'All' }, ...Object.entries(INTERNSHIP_STATUS).map(([value, s]) => ({ value, label: s.label }))];
@@ -14,50 +60,41 @@ const STATUS_FILTERS = [{ value: '', label: 'All' }, ...Object.entries(INTERNSHI
 // The student list. The server's scope engine (Step 2) decides which rows come back:
 // a Program Incharge gets their program, an HOD their department, and so on.
 export default function StudentsPage() {
-  const [search, setSearch] = useState('');
-  const [query, setQuery] = useState('');
+  const { can } = useAuth();
+  const canReadDocs = can('documents:read');
+  const [filters, setFiltersState] = useState(EMPTY_FILTERS);
   const [status, setStatus] = useState('');
+  const [selected, setSelected] = useState(null);
   const [page, setPage] = useState(1);
+  // Any change of the search, filters or sort goes back to page 1; the other filters stay as they are.
+  const setFilters = useCallback((next) => {
+    setFiltersState(next);
+    setPage(1);
+  }, []);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  // Reloads the list on its own, so a status change (e.g. internship completed) shows without a refresh.
+  const tick = useRefreshTick();
 
   useEffect(() => {
     let alive = true;
     setError('');
     api
-      .get('/students', { params: { search: query || undefined, internshipStatus: status || undefined, page, limit: LIMIT } })
+      .get('/students', { params: { ...filterParams(filters), internshipStatus: status || undefined, page, limit: LIMIT } })
       .then(({ data: d }) => alive && setData(d))
       .catch((err) => alive && setError(errorMessage(err)));
     return () => {
       alive = false;
     };
-  }, [query, status, page]);
+  }, [filters, status, page, tick]);
 
   const pages = data ? Math.max(1, Math.ceil(data.total / LIMIT)) : 1;
 
   return (
     <>
-      <PageHeader eyebrow="Students" title="Students list" subtitle="Only the students inside your scope are listed." chip={data ? `${data.total} students` : undefined} />
+      <PageHeader eyebrow="Students" title="Students list" subtitle={canReadDocs ? 'Only the students inside your scope are listed. Click a student to see their internship agreement and certificate.' : 'Only the students inside your scope are listed.'} chip={data ? `${data.total} students` : undefined} />
       <Card>
-        <form
-          className="flex items-center gap-3 border-b border-line/60 p-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setPage(1);
-            setQuery(search.trim());
-          }}
-        >
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted/70" />
-            <input
-              aria-label="Search students"
-              placeholder="Search by name, email or registration number"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-xl border border-line bg-ink-950/60 py-2 pl-9 pr-3 text-sm text-white placeholder:text-muted/60 outline-none focus:border-accent focus:ring-4 focus:ring-accent/15"
-            />
-          </div>
-        </form>
+        <StudentFilters value={filters} onChange={setFilters} className="border-b border-line/60 p-4" />
         <div role="group" aria-label="Internship status" className="flex flex-wrap gap-2 border-b border-line/60 px-4 py-3">
           {STATUS_FILTERS.map((f) => (
             <button
@@ -93,13 +130,18 @@ export default function StudentsPage() {
                   <th className="px-4 py-3 font-medium">Student</th>
                   <th className="px-4 py-3 font-medium">Reg. no.</th>
                   <th className="px-4 py-3 font-medium">Program</th>
-                  <th className="px-4 py-3 font-medium">Semester</th>
+                  <th className="px-4 py-3 font-medium">Section</th>
+                  <th className="px-4 py-3 font-medium">Batch</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/50">
                 {data.items.map((s) => (
-                  <tr key={s._id} className="hover:bg-ink-800/60">
+                  <tr
+                    key={s._id}
+                    onClick={canReadDocs ? () => setSelected(s) : undefined}
+                    className={`hover:bg-ink-800/60 ${canReadDocs ? 'cursor-pointer' : ''} ${selected?._id === s._id ? 'bg-accent/10' : ''}`}
+                  >
                     <td className="px-4 py-3">
                       <p className="font-medium text-white">{s.user?.name}</p>
                       <p className="text-xs text-muted">{s.user?.email}</p>
@@ -110,6 +152,7 @@ export default function StudentsPage() {
                       {s.semester}
                       {s.section}
                     </td>
+                    <td className="px-4 py-3 text-xs">{s.batch?.label ?? '–'}</td>
                     <td className="px-4 py-3">
                       <Badge tone={statusInfo(s.internshipStatus).tone}>{statusInfo(s.internshipStatus).label}</Badge>
                     </td>
@@ -117,7 +160,7 @@ export default function StudentsPage() {
                 ))}
                 {data.items.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-muted">
+                    <td colSpan={6} className="px-4 py-10 text-center text-muted">
                       No students found.
                     </td>
                   </tr>
@@ -143,6 +186,7 @@ export default function StudentsPage() {
           </div>
         )}
       </Card>
+      {selected && <StudentInternship key={selected._id} student={selected} onClose={() => setSelected(null)} />}
     </>
   );
 }

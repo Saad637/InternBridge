@@ -1,4 +1,4 @@
-# Internship status: seeking, interning, rejected
+# Internship status: seeking, interning, rejected, completed
 
 Every student profile has an `internshipStatus`. It decides which list the student shows up in on
 every portal (Students list, Analytics, Marks, the student's own dashboard).
@@ -8,6 +8,7 @@ every portal (Students list, Analytics, Marks, the student's own dashboard).
 | `seeking` | New student, or the registration form is still a draft / waiting for the Internship Incharge | Seeking (amber) |
 | `interning` | The Internship Incharge **approved** the registration form. A Faculty Supervisor is assigned after this. | Interning (green) |
 | `rejected` | The Internship Incharge **rejected** the registration form | Registration rejected (red) |
+| `completed` | The Internship Incharge **released the final marks** (Marks page, "Release to student") | Internship completed (blue) |
 
 What changes it (all on the server, `server/src/services/`):
 

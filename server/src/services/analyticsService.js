@@ -25,7 +25,7 @@ async function overview(scope) {
   const byProgramMap = new Map();
   for (const s of students) {
     const code = s.program?.code ?? 'Unknown';
-    const row = byProgramMap.get(code) ?? { program: code, seeking: 0, interning: 0, rejected: 0 };
+    const row = byProgramMap.get(code) ?? { program: code, seeking: 0, interning: 0, rejected: 0, completed: 0 };
     row[s.internshipStatus] += 1;
     byProgramMap.set(code, row);
   }
@@ -38,7 +38,8 @@ async function overview(scope) {
     { $match: { student: { $in: ids } } },
     { $group: { _id: { docType: '$docType', status: '$status' }, count: { $sum: 1 } } },
   ]);
-  const documents = Object.entries(DOC_RULES).map(([docType, rules]) => {
+  // The retired registration form is listed only while some students still have one.
+  const documents = Object.entries(DOC_RULES).filter(([docType, rules]) => !rules.retired || docRows.some((r) => r._id.docType === docType)).map(([docType, rules]) => {
     const row = { docType, label: rules.label, draft: 0, submitted: 0, changes_requested: 0, approved: 0, rejected: 0 };
     docRows.filter((r) => r._id.docType === docType).forEach((r) => {
       row[r._id.status] = r.count;
@@ -73,6 +74,7 @@ async function overview(scope) {
       seeking: students.filter((s) => s.internshipStatus === 'seeking').length,
       interning: students.filter((s) => s.internshipStatus === 'interning').length,
       rejected: students.filter((s) => s.internshipStatus === 'rejected').length,
+      completed: students.filter((s) => s.internshipStatus === 'completed').length,
       withoutSupervisor: students.length - withSupervisor.length,
     },
     byProgram,

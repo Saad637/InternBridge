@@ -11,6 +11,9 @@ import Alert from '../../components/ui/Alert.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import DataTable from '../../components/DataTable.jsx';
+import CopyLinkBox from '../../components/CopyLinkBox.jsx';
+import { toast } from '../../components/ui/Toast.jsx';
+import StudentFilters, { EMPTY_FILTERS, filterParams } from '../../components/StudentFilters.jsx';
 import { EVALUATORS, checkMarks, slotForRole } from '../../config/marking.js';
 import { statusInfo } from '../../config/internshipStatus.js';
 
@@ -103,7 +106,7 @@ function StudentMarks({ student, onChanged }) {
   const { user, can } = useAuth();
   const { data, error, loading, reload } = useFetch(`/students/${student._id}/evaluations`);
   const [correcting, setCorrecting] = useState(null);
-  const [message, setMessage] = useState(null);
+  const [siteLink, setSiteLink] = useState(null); // the link just generated, shown with a Copy button
   const slot = slotForRole(user.role);
   const canAward = can('marks:award_committee', 'marks:award_incharge', 'marks:award_faculty');
 
@@ -114,14 +117,20 @@ function StudentMarks({ student, onChanged }) {
   };
 
   async function act(path, success) {
-    setMessage(null);
     try {
       const { data: res } = await api.post(path);
-      setMessage({ tone: 'success', text: success(res) });
+      toast.success(success(res));
       refresh();
+      return res;
     } catch (err) {
-      setMessage({ tone: 'error', text: errorMessage(err) });
+      toast.error(errorMessage(err));
+      return null;
     }
+  }
+
+  async function sendSiteLink() {
+    const res = await act(`/students/${student._id}/site-links`, () => 'Link created and emailed to the site supervisor.');
+    if (res?.url) setSiteLink(res.url);
   }
 
   if (loading && !data) return <Spinner />;
@@ -175,15 +184,15 @@ function StudentMarks({ student, onChanged }) {
       {canAward && slot && myMax > 0 && <MyMarks key={mine?._id ?? 'new'} studentId={student._id} slot={slot} max={myMax} evaluation={mine} onChanged={refresh} />}
       {canAward && slot && myMax === 0 && <Alert tone="info">The current marking policy gives your role no marks.</Alert>}
 
-      <Alert tone={message?.tone}>{message?.text}</Alert>
+      {siteLink && <CopyLinkBox url={siteLink} />}
       <div className="flex flex-wrap gap-2">
         {can('sitelinks:manage') && (
-          <Button variant="secondary" onClick={() => act(`/students/${student._id}/site-links`, (res) => `Link emailed to the site supervisor: ${res.url}`)}>
+          <Button variant="secondary" onClick={sendSiteLink}>
             <Link2 className="h-4 w-4" /> Send site supervisor link
           </Button>
         )}
         {can('marks:release') && complete && !released && (
-          <Button onClick={() => act(`/students/${student._id}/marks/release`, () => 'Marks released. The student can see them now.')}>
+          <Button onClick={() => act(`/students/${student._id}/marks/release`, () => 'Marks released. The internship is now marked as completed, and the student can see the marks.')}>
             <Send className="h-4 w-4" /> Release to student
           </Button>
         )}
@@ -193,8 +202,8 @@ function StudentMarks({ student, onChanged }) {
 }
 
 export default function MarksPage() {
-  const [search, setSearch] = useState('');
-  const students = useFetch('/students', { limit: 100, ...(search.trim() && { search: search.trim() }) });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const students = useFetch('/students', { limit: 100, ...filterParams(filters) });
   const results = useFetch('/marks', { limit: 100 });
   const [selected, setSelected] = useState(null);
   const byStudent = new Map((results.data?.items ?? []).map((r) => [r.student?._id ?? r.student, r]));
@@ -202,6 +211,7 @@ export default function MarksPage() {
   const columns = [
     { key: 'regNo', label: 'Reg. no.', render: (s) => <span className="font-mono text-xs">{s.regNo}</span> },
     { key: 'name', label: 'Name', render: (s) => s.user?.name },
+    { key: 'program', label: 'Program', render: (s) => `${s.program?.code ?? ''} ${s.semester}${s.section ?? ''}` },
     { key: 'status', label: 'Internship', render: (s) => <Badge tone={statusInfo(s.internshipStatus).tone}>{statusInfo(s.internshipStatus).label}</Badge> },
     { key: 'total', label: 'Total', render: (s) => <span className="font-mono">{byStudent.get(s._id)?.total ?? 0}/100</span> },
     {
@@ -218,10 +228,8 @@ export default function MarksPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Evaluation" title="Marks" subtitle="20 office marks + 40 Faculty Supervisor + 40 Site Supervisor. Marking opens once the intake form is approved." chip={students.data ? students.data.total : null} />
-      <div className="mb-4 max-w-sm">
-        <Input aria-label="Search students" placeholder="Search name or reg. no." value={search} onChange={(e) => setSearch(e.target.value)} />
-      </div>
+      <PageHeader eyebrow="Evaluation" title="Marks" subtitle="20 office marks + 40 Faculty Supervisor + 40 Site Supervisor. Marking opens once the internship agreement is approved." chip={students.data ? students.data.total : null} />
+      <StudentFilters value={filters} onChange={setFilters} className="mb-4" />
       <Alert tone="error">{students.error}</Alert>
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="lg:col-span-3">

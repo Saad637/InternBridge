@@ -12,7 +12,7 @@ describe('site link tokens', () => {
     await expect(resolveToken(bad)).rejects.toMatchObject({ status: 404 });
   });
 
-  test('links need an approved intake form and final report', () => {
-    expect(SITE_LINK_REQUIRES).toEqual(['intake', 'final_report']);
+  test('links need an approved final report (the approved agreement is checked on its own)', () => {
+    expect(SITE_LINK_REQUIRES).toEqual(['final_report']);
   });
 });

@@ -29,8 +29,8 @@ class ApiError extends Error {
     return new ApiError(410, 'GONE', message);
   }
 
-  static conflict(message = 'This already exists.') {
-    return new ApiError(409, 'CONFLICT', message);
+  static conflict(message = 'This already exists.', code = 'CONFLICT') {
+    return new ApiError(409, code, message);
   }
 }
 

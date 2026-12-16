@@ -5,10 +5,25 @@ import axios from 'axios';
 
 const TOKEN_KEY = 'internbridge.token';
 
+// The login token lives in sessionStorage, which belongs to ONE browser tab.
+// It used to live in localStorage, which every tab of the site shares: logging in as a
+// Student in a second tab replaced the Incharge's token in the first tab too, so that
+// tab started getting "You do not have permission" and showed the Student after a refresh.
+// sessionStorage survives a page refresh, but each tab (and each normal or incognito
+// window) keeps its own login. Closing the tab ends that login.
+const store = () => window.sessionStorage;
+
+// Old versions kept the token in localStorage. Remove it so no tab can pick it up again.
+try {
+  window.localStorage.removeItem(TOKEN_KEY);
+} catch {
+  /* storage blocked: nothing to clean up */
+}
+
 export const tokenStore = {
-  get: () => localStorage.getItem(TOKEN_KEY),
-  set: (token) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  get: () => store().getItem(TOKEN_KEY),
+  set: (token) => store().setItem(TOKEN_KEY, token),
+  clear: () => store().removeItem(TOKEN_KEY),
 };
 
 export const api = axios.create({ baseURL: '/api/v1' });
@@ -19,8 +34,23 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// "Something changed": fired after every successful save in this tab, so lists elsewhere on
+// the screen (useFetch) and the logged-in user's own details reload without a page refresh.
+const DATA_CHANGED = 'internbridge:data-changed';
+export function onDataChanged(fn) {
+  window.addEventListener(DATA_CHANGED, fn);
+  return () => window.removeEventListener(DATA_CHANGED, fn);
+}
+
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = String(response.config?.method || 'get').toLowerCase();
+    const url = String(response.config?.url || '');
+    if (!['get', 'head', 'options'].includes(method) && !url.startsWith('/auth/')) {
+      setTimeout(() => window.dispatchEvent(new Event(DATA_CHANGED)), 0);
+    }
+    return response;
+  },
   (error) => {
     if (error.response?.status === 401 && tokenStore.get()) {
       tokenStore.clear();

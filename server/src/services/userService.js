@@ -6,6 +6,13 @@ const { ROLES } = require('../constants/roles');
 const { hashPassword, generateTempPassword } = require('../utils/password');
 const { sendMail } = require('../utils/mailer');
 const { logAudit, AUDIT_ACTIONS } = require('./auditService');
+const { studentIdentityProblems } = require('../utils/studentIdentity');
+
+// Registration number, email and program must agree (see utils/studentIdentity.js).
+function assertStudentIdentity({ email, regNo, program }) {
+  const problems = studentIdentityProblems({ email, regNo, programCode: program.code });
+  if (problems.length) throw ApiError.badRequest(problems.map((p) => p.message).join(' '), problems);
+}
 
 function emailDomain(email) {
   return email.split('@')[1]?.toLowerCase();
@@ -44,6 +51,7 @@ async function createStudent(data, req) {
     throw ApiError.badRequest(`Student email must end with @${env.studentEmailDomains.join(' or @')}.`);
   }
   const program = await resolveProgram(data.program);
+  assertStudentIdentity({ email, regNo: data.regNo, program });
   const role = await getRole(ROLES.STUDENT);
   const tempPassword = generateTempPassword();
 

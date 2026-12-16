@@ -39,3 +39,18 @@ describe('errorMessage', () => {
     expect(errorMessage({ response: { status: 401, data: { error: { message: 'Wrong email or password.' } } } })).toBe('Wrong email or password.');
   });
 });
+
+describe('Opportunities link for students already doing an internship', () => {
+  const studentCan = (...codes) => codes.some((c) => ['opportunities:read', 'documents:upload_own'].includes(c));
+  const paths = (me) => visibleNavItems(studentCan, me).map((i) => i.path);
+
+  test('a seeking student sees it; an interning student does not', () => {
+    expect(paths({ profile: { internshipStatus: 'seeking' }, permissions: ['opportunities:read'] })).toContain('/opportunities');
+    expect(paths({ profile: { internshipStatus: 'interning' }, permissions: ['opportunities:read'] })).not.toContain('/opportunities');
+  });
+
+  test('staff who manage opportunities always see it', () => {
+    const inchargeCan = (...codes) => codes.includes('opportunities:manage');
+    expect(visibleNavItems(inchargeCan, { permissions: ['opportunities:manage'] }).map((i) => i.path)).toContain('/opportunities');
+  });
+});

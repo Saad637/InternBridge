@@ -23,7 +23,7 @@ describe('Students list', () => {
 
     expect(await screen.findByText('Omar Ali')).toBeInTheDocument();
     const omarRow = screen.getByText('Omar Ali').closest('tr');
-    expect(within(omarRow).getByText('Registration rejected')).toBeInTheDocument();
+    expect(within(omarRow).getByText('Agreement rejected')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Seeking' }));
     expect(get).toHaveBeenLastCalledWith('/students', { params: expect.objectContaining({ internshipStatus: 'seeking', page: 1 }) });

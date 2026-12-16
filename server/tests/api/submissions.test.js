@@ -33,7 +33,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const uploadCount = () => (fs.existsSync(env.uploadDir) ? fs.readdirSync(env.uploadDir).length : 0);
 
 async function startIntake(who = 'student') {
-  const res = await as(who).post('/api/v1/submissions', { docType: 'intake', form: INTAKE });
+  const res = await as(who).post('/api/v1/submissions', { docType: 'agreement', form: INTAKE });
   expect(res.status).toBe(201);
   return res.body.submission;
 }
@@ -64,7 +64,7 @@ beforeEach(async () => {
   }
 });
 
-describe('Intake (registration) form: straight to the Internship Incharge', () => {
+describe('Internship agreement (a form): straight to the Internship Incharge', () => {
   test('a student without a supervisor submits; only the Incharge decides; the student becomes "interning"', async () => {
     const draft = await startIntake('student2'); // cs2 has no supervisor in scopeWorld
     expect(draft.status).toBe('draft');
@@ -96,16 +96,17 @@ describe('Intake (registration) form: straight to the Internship Incharge', () =
     expect((await as('faculty').get('/api/v1/submissions?awaiting=me')).body.total).toBe(0);
   });
 
-  test('the signed registration form can be attached (optional)', async () => {
+  test('the agreement is fields only: a file is refused', async () => {
     const res = await request(app)
       .post('/api/v1/submissions')
       .set(auth('student2'))
-      .field('docType', 'intake')
+      .field('docType', 'agreement')
       .field('form', JSON.stringify(INTAKE))
-      .attach('file', PDF, { filename: 'registration.pdf', contentType: 'application/pdf' });
-    expect(res.status).toBe(201);
-    expect(res.body.submission.file.originalName).toBe('registration.pdf');
-    expect((await as('student2').post(`/api/v1/submissions/${res.body.submission._id}/submit`)).status).toBe(200);
+      .attach('file', PDF, { filename: 'agreement.pdf', contentType: 'application/pdf' });
+    expect(res.status).toBe(400);
+    const ok = await as('student2').post('/api/v1/submissions', { docType: 'agreement', form: INTAKE });
+    expect(ok.status).toBe(201);
+    expect((await as('student2').post(`/api/v1/submissions/${ok.body.submission._id}/submit`)).status).toBe(200);
   });
 
   test('request changes needs a comment, sends it back, and resubmitting goes to the Incharge again', async () => {
@@ -129,15 +130,26 @@ describe('Intake (registration) form: straight to the Internship Incharge', () =
   });
 
   test('invalid form fields are a 400 with details', async () => {
-    const res = await as('student').post('/api/v1/submissions', { docType: 'intake', form: { ...INTAKE, endDate: '2026-01-01' } });
+    const res = await as('student').post('/api/v1/submissions', { docType: 'agreement', form: { ...INTAKE, endDate: '2026-01-01' } });
     expect(res.status).toBe(400);
     expect(res.body.error.details[0].field).toBe('form.endDate');
   });
 });
 
-describe('Agreement: Faculty first, then Incharge or Committee', () => {
+describe('Internship certificate: Faculty first, then Incharge or Committee', () => {
   const uploadAgreement = () =>
-    request(app).post('/api/v1/submissions').set(auth('student')).field('docType', 'agreement').attach('file', PDF, { filename: 'agreement.pdf', contentType: 'application/pdf' });
+    request(app).post('/api/v1/submissions').set(auth('student')).field('docType', 'internship_certificate').attach('file', PDF, { filename: 'certificate.pdf', contentType: 'application/pdf' });
+
+  test('a DOCX certificate is refused; PNG and JPG are accepted', async () => {
+    const docx = await request(app)
+      .post('/api/v1/submissions')
+      .set(auth('student'))
+      .field('docType', 'internship_certificate')
+      .attach('file', Buffer.from('PK fake docx'), { filename: 'c.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    expect(docx.status).toBe(400);
+    const png = await request(app).post('/api/v1/submissions').set(auth('student')).field('docType', 'internship_certificate').attach('file', Buffer.from('fake png'), { filename: 'c.png', contentType: 'image/png' });
+    expect(png.status).toBe(201);
+  });
 
   test('full approval chain', async () => {
     const draft = (await uploadAgreement()).body.submission;
@@ -183,6 +195,38 @@ describe('Agreement: Faculty first, then Incharge or Committee', () => {
     expect((await as('faculty').get('/api/v1/submissions?awaiting=me')).body.total).toBe(0);
     expect((await as('committee').get('/api/v1/submissions?awaiting=me')).body.total).toBe(1);
     expect((await as('incharge').get('/api/v1/submissions?awaiting=me')).body.total).toBe(1);
+  });
+});
+
+describe('Retired registration form', () => {
+  test('a student can no longer start the registration (intake) form', async () => {
+    const res = await as('student').post('/api/v1/submissions', { docType: 'intake', form: INTAKE });
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toMatch(/agreement/i);
+  });
+
+  test('an older registration form cannot be edited or submitted, but the Incharge can still decide one in the queue', async () => {
+    const draft = await Submission.create({ student: w.csStudent1._id, docType: 'intake', status: 'draft', form: INTAKE });
+    expect((await as('student').post(`/api/v1/submissions/${draft._id}/submit`)).status).toBe(400);
+    const waiting = await Submission.create({ student: w.csStudent2._id, docType: 'intake', status: 'submitted', currentStage: 0, form: INTAKE });
+    const res = await as('incharge').post(`/api/v1/submissions/${waiting._id}/review`, { decision: 'approve' });
+    expect(res.body.submission.status).toBe('approved');
+  });
+
+  test('an older agreement left at the office stage now waits for the Internship Incharge', async () => {
+    const old = await Submission.create({ student: w.csStudent1._id, docType: 'agreement', status: 'submitted', currentStage: 1, form: INTAKE });
+    expect((await as('incharge').get('/api/v1/submissions?awaiting=me')).body.items.map((i) => i._id)).toContain(String(old._id));
+    const res = await as('incharge').post(`/api/v1/submissions/${old._id}/review`, { decision: 'approve' });
+    expect(res.body.submission.status).toBe('approved');
+  });
+});
+
+describe('Search, filters and sort on documents', () => {
+  test('filter by batch and sort by reg. no. descending', async () => {
+    const res = await as('incharge').get('/api/v1/submissions?sort=regNo&order=desc');
+    expect(res.status).toBe(200);
+    const none = await as('incharge').get('/api/v1/submissions?batch=SP99');
+    expect(none.body.total).toBe(0);
   });
 });
 
@@ -255,7 +299,7 @@ describe('Deadlines lock editing; the Incharge can unlock', () => {
 
   test('after the deadline: view only. Moving the deadline unlocks', async () => {
     const draft = await startIntake();
-    const created = await as('incharge').post('/api/v1/deadlines', { docType: 'intake', dueAt: past() });
+    const created = await as('incharge').post('/api/v1/deadlines', { docType: 'agreement', dueAt: past() });
     expect(created.status).toBe(201);
 
     const locked = await as('student').patch(`/api/v1/submissions/${draft._id}`, { form: INTAKE });

@@ -61,7 +61,7 @@ test.each([
   const student = as(changed.body.token);
 
   // 3. The registration form goes straight to the Internship Incharge: no supervisor needed.
-  const draft = await student.post('/api/v1/submissions', { docType: 'intake', form: INTAKE });
+  const draft = await student.post('/api/v1/submissions', { docType: 'agreement', form: INTAKE });
   expect(draft.status).toBe(201);
   const id = draft.body.submission._id;
   const sent = await student.post(`/api/v1/submissions/${id}/submit`);

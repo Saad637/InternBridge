@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { api } from '../api/client.js';
 import UsersPage, { parseStudentCsv, parseStudentRows, parseStudentExcel } from '../pages/staff/UsersPage.jsx';
@@ -34,11 +34,11 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('Users (Internship Incharge)', () => {
   test('parseStudentCsv maps program codes, skips the header and reports bad lines', () => {
-    const csv = 'name,email,regNo,program,semester,section\nAli Raza,ali@u.pk,FA22-BCS-010,bcs,7,A\n"Khan, Sara",sara@u.pk,FA22-BSE-002,BSE,7\nBad Line,bad@u.pk,FA22-X,MBA,7';
+    const csv = 'name,email,regNo,program,semester,section\nAli Raza,fa22-bcs-010@u.pk,FA22-BCS-010,bcs,7,A\n"Khan, Sara",fa22-bse-002@u.pk,FA22-BSE-002,BSE,7\nBad Line,bad@u.pk,FA22-X,MBA,7';
     const { rows, errors } = parseStudentCsv(csv, PROGRAMS.items);
     expect(rows).toEqual([
-      { name: 'Ali Raza', email: 'ali@u.pk', regNo: 'FA22-BCS-010', program: 'p1', semester: 7, section: 'A' },
-      { name: 'Khan, Sara', email: 'sara@u.pk', regNo: 'FA22-BSE-002', program: 'p2', semester: 7 },
+      { name: 'Ali Raza', email: 'fa22-bcs-010@u.pk', regNo: 'FA22-BCS-010', program: 'p1', semester: 7, section: 'A' },
+      { name: 'Khan, Sara', email: 'fa22-bse-002@u.pk', regNo: 'FA22-BSE-002', program: 'p2', semester: 7 },
     ]);
     expect(errors).toEqual(['Line 4: unknown program "MBA".']); // line numbers count the header, like Excel rows
   });
@@ -46,12 +46,12 @@ describe('Users (Internship Incharge)', () => {
   test('parseStudentRows reads Excel cells: numbers, any column order, blank rows', () => {
     const cells = [
       ['Program', 'Name', 'Email', 'Reg No', 'Semester', 'Section'],
-      ['BSE', 'Rabia Anwar', 'rabia@u.pk', 'FA22-BSE-102', 7, null],
+      ['BSE', 'Rabia Anwar', 'fa22-bse-102@u.pk', 'FA22-BSE-102', 7, null],
       [null, null, null, null, null, null],
       ['BCS', 'Bad Semester', 'x@u.pk', 'FA22-BCS-1', 'seven', 'A'],
     ];
     const { rows, errors } = parseStudentRows(cells, PROGRAMS.items);
-    expect(rows).toEqual([{ name: 'Rabia Anwar', email: 'rabia@u.pk', regNo: 'FA22-BSE-102', program: 'p2', semester: 7, line: 2 }]);
+    expect(rows).toEqual([{ name: 'Rabia Anwar', email: 'fa22-bse-102@u.pk', regNo: 'FA22-BSE-102', program: 'p2', semester: 7, line: 2 }]);
     expect(errors).toEqual(['Line 4: semester must be a number.']);
   });
 
@@ -67,17 +67,41 @@ describe('Users (Internship Incharge)', () => {
     expect(rows[0]).toMatchObject({ name: 'Ahmad Shahzad', regNo: 'FA24-BCS-101', program: 'bcs', semester: 7, section: 'A' });
   });
 
-  test('creating a student shows the temporary password once', async () => {
+  test('rows whose registration number, email or program do not match are refused before upload', () => {
+    const csv = 'name,email,regNo,program,semester\nWrong Email,ali@u.pk,FA22-BCS-010,BCS,7\nWrong Program,fa22-bse-003@u.pk,FA22-BSE-003,BCS,7\nBad Reg,fa22-bcs@u.pk,FA22-BCS,BCS,7';
+    const { rows, errors } = parseStudentCsv(csv, PROGRAMS.items);
+    expect(rows).toEqual([]);
+    expect(errors[0]).toMatch(/^Line 2: The email must start with the registration number: fa22-bcs-010@/);
+    expect(errors[1]).toMatch(/^Line 3: .*program code BSE, but the selected program is BCS/);
+    expect(errors[2]).toMatch(/^Line 4: Registration number must look like FA24-BCS-001/);
+  });
+
+  test('the add-student form blocks a registration number that does not match the email or program', async () => {
     mockGet({ '/academics/programs': PROGRAMS, '/academics/departments': DEPARTMENTS, '/users': { items: [], total: 0, page: 1, limit: 20 } });
-    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { user: { email: 'ali@u.pk' }, tempPassword: 'Tmp#4821xy' } });
+    const post = vi.spyOn(api, 'post');
     renderWithAuth(<UsersPage />, { auth: incharge() });
     await userEvent.click(screen.getByRole('tab', { name: 'Add student' }));
     await userEvent.type(screen.getByLabelText('Full name'), 'Ali Raza');
     await userEvent.type(screen.getByLabelText('University email'), 'ali@u.pk');
     await userEvent.type(screen.getByLabelText('Registration no.'), 'FA22-BCS-010');
+    await userEvent.selectOptions(await screen.findByLabelText('Program'), 'p2');
+    expect(screen.getByText(/The email must start with the registration number/)).toBeInTheDocument();
+    expect(screen.getByText(/program code BCS, but the selected program is BSE/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Create student account/ })).toBeDisabled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  test('creating a student shows the temporary password once', async () => {
+    mockGet({ '/academics/programs': PROGRAMS, '/academics/departments': DEPARTMENTS, '/users': { items: [], total: 0, page: 1, limit: 20 } });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { user: { email: 'fa22-bcs-010@u.pk' }, tempPassword: 'Tmp#4821xy' } });
+    renderWithAuth(<UsersPage />, { auth: incharge() });
+    await userEvent.click(screen.getByRole('tab', { name: 'Add student' }));
+    await userEvent.type(screen.getByLabelText('Full name'), 'Ali Raza');
+    await userEvent.type(screen.getByLabelText('University email'), 'fa22-bcs-010@u.pk');
+    await userEvent.type(screen.getByLabelText('Registration no.'), 'fa22-bcs-010');
     await userEvent.selectOptions(await screen.findByLabelText('Program'), 'p1');
     await userEvent.click(screen.getByRole('button', { name: /Create student account/ }));
-    expect(post).toHaveBeenCalledWith('/users/students', { name: 'Ali Raza', email: 'ali@u.pk', regNo: 'FA22-BCS-010', program: 'p1', semester: 7 });
+    expect(post).toHaveBeenCalledWith('/users/students', { name: 'Ali Raza', email: 'fa22-bcs-010@u.pk', regNo: 'FA22-BCS-010', program: 'p1', semester: 7 });
     expect(await screen.findByText('Tmp#4821xy')).toBeInTheDocument();
   });
 
@@ -111,7 +135,7 @@ describe('Programs tab', () => {
 describe('Review queue', () => {
   const item = {
     _id: 'sub1',
-    docType: 'intake',
+    docType: 'agreement',
     status: 'submitted',
     awaiting: 'faculty',
     submittedAt: '2026-12-01',
@@ -132,8 +156,8 @@ describe('Review queue', () => {
     await userEvent.click(screen.getByRole('button', { name: /Approve/ }));
     expect(post).toHaveBeenCalledWith('/submissions/sub1/review', { decision: 'approve' });
   });
-  test('the Incharge reads the registration details and sees the signed form inside the page', async () => {
-    const withFile = { ...item, awaiting: 'incharge', file: { key: 'k1', originalName: 'registration.pdf', mimeType: 'application/pdf' } };
+  test('the Incharge reads the agreement as fields only, never as a file', async () => {
+    const withFile = { ...item, awaiting: 'incharge', file: { key: 'k1', originalName: 'agreement.pdf', mimeType: 'application/pdf' } };
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const get = vi.spyOn(api, 'get').mockImplementation(async (path) => {
@@ -141,22 +165,64 @@ describe('Review queue', () => {
       return { data: { items: [withFile], total: 1 } };
     });
     renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
-    expect(await screen.findByText('Internship registration form: Acme')).toBeInTheDocument();
+    expect(await screen.findByText('Internship agreement: Acme')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Review/ }));
-    expect(screen.getByText('Registration details filled in by the student')).toBeInTheDocument();
+    expect(screen.getByText('Internship agreement details')).toBeInTheDocument();
+    // Each detail is its own labelled field.
+    expect(screen.getByText('Job title')).toBeInTheDocument();
     expect(screen.getByText('Backend Intern')).toBeInTheDocument();
-    const preview = await screen.findByTitle('Signed registration form preview');
-    expect(preview).toHaveAttribute('src', 'blob:preview');
-    expect(get).toHaveBeenCalledWith('/submissions/sub1/file', { responseType: 'blob' });
-    expect(screen.getByRole('button', { name: /Download/ })).toBeInTheDocument();
+    // Even when an older agreement has a file, staff are not shown it.
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalledWith('/submissions/sub1/file', expect.anything());
   });
 
-  test('a registration form without a file says so, and the reviewer can still decide', async () => {
+  test('an agreement is decided from its fields', async () => {
     mockGet({ '/submissions': { items: [{ ...item, awaiting: 'incharge' }], total: 1 } });
     renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
     await userEvent.click(await screen.findByRole('button', { name: /Review/ }));
-    expect(screen.getByText(/did not attach a signed registration form/)).toBeInTheDocument();
+    expect(screen.getByText('Company')).toBeInTheDocument();
+    expect(screen.getByText('Acme')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Approve/ })).toBeEnabled();
+  });
+
+  test('an older agreement that is only a file says so', async () => {
+    const old = { ...item, form: undefined, awaiting: 'incharge', file: { key: 'k2', originalName: 'agreement.pdf', mimeType: 'application/pdf' } };
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    vi.spyOn(api, 'get').mockImplementation(async (path) => (path.endsWith('/file') ? { data: new Blob(['%PDF']) } : { data: { items: [old], total: 1 } }));
+    renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
+    await userEvent.click(await screen.findByRole('button', { name: /Review/ }));
+    expect(screen.getByText(/sent before agreements became a form/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+  });
+
+  test('an uploaded file shows as its name with View and Download buttons, not a preview', async () => {
+    const log = { ...item, docType: 'weekly_log', weekNo: 3, form: undefined, file: { key: 'k3', originalName: 'week-3-log.pdf', mimeType: 'application/pdf' } };
+    const get = mockGet({ '/submissions': { items: [log], total: 1 } });
+    const { container } = renderWithAuth(<ReviewQueuePage />, { auth: staff('faculty_supervisor', ['documents:review']) });
+    await userEvent.click(await screen.findByRole('button', { name: /Review/ }));
+    expect(screen.getByText('week-3-log.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /View file/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download/ })).toBeInTheDocument();
+    expect(container.querySelector('iframe, img')).toBeNull();
+    // Nothing is fetched until a button is pressed.
+    expect(get.mock.calls.some(([p]) => p.endsWith('/file'))).toBe(false);
+  });
+
+  test('search, filters and sort are sent to the server together; Clear filters resets them', async () => {
+    const get = mockGet({
+      '/students/facets': { programs: [{ _id: 'p1', code: 'BCS', name: 'BS CS' }], sections: ['5A', '7A'], batches: [{ value: 'FA24', label: 'Fall 2024' }], sessions: [{ value: 'FA', label: 'Fall' }] },
+      '/submissions': { items: [item], total: 1 },
+    });
+    renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
+    await screen.findByRole('option', { name: 'BCS' });
+    await userEvent.selectOptions(screen.getByLabelText('Program'), 'p1');
+    await userEvent.selectOptions(screen.getByLabelText('Batch'), 'FA24');
+    await userEvent.selectOptions(screen.getByLabelText('Sort by'), 'regNo');
+    await userEvent.click(screen.getByRole('button', { name: 'Ascending order' }));
+    const last = () => get.mock.calls.filter(([p]) => p === '/submissions').at(-1)[1].params;
+    expect(last()).toEqual({ awaiting: 'me', limit: 100, program: 'p1', batch: 'FA24', sort: 'regNo', order: 'desc' });
+    await userEvent.click(screen.getByRole('button', { name: /Clear filters/ }));
+    expect(last()).toEqual({ awaiting: 'me', limit: 100 });
   });
 });
 
@@ -172,9 +238,11 @@ describe('Supervisor assignments', () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: {} });
     renderWithAuth(<AssignmentsPage />, { auth: staff('program_incharge', ['assignments:read', 'assignments:manage']) });
     await userEvent.click(await screen.findByLabelText('Select FA22-BCS-003'));
-    await userEvent.selectOptions(screen.getByLabelText('Supervisor'), 'fp1');
+    // Only a primary supervisor: there is no co-supervisor choice any more.
+    expect(screen.queryByText('Co-supervisor')).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Faculty Supervisor'), 'fp1');
     await userEvent.click(screen.getByRole('button', { name: /Assign 1/ }));
-    expect(post).toHaveBeenCalledWith('/assignments', { facultyId: 'fp1', studentIds: ['st3'], type: 'primary' });
+    expect(post).toHaveBeenCalledWith('/assignments', { facultyId: 'fp1', studentIds: ['st3'] });
   });
 
   test('the HOD only reads: no checkboxes, no assign button', async () => {
@@ -258,12 +326,49 @@ describe('Deadlines', () => {
     renderWithAuth(<DeadlinesPage />, { auth: incharge() });
     await userEvent.selectOptions(screen.getByLabelText('Document'), 'weekly_log');
     await userEvent.type(screen.getByLabelText('Week'), '3');
-    await userEvent.type(screen.getByLabelText('Due'), '2027-02-01T17:00');
+    fireEvent.change(screen.getByLabelText('Due'), { target: { value: '2027-02-01' } });
+    fireEvent.change(screen.getByLabelText('Due time'), { target: { value: '17:00' } });
     await userEvent.click(screen.getByRole('button', { name: 'Add deadline' }));
     const body = post.mock.calls[0][1];
     expect(post.mock.calls[0][0]).toBe('/deadlines');
     expect(body).toMatchObject({ docType: 'weekly_log', weekNo: 3 });
+    expect(body).not.toHaveProperty('semester');
     expect(new Date(body.dueAt).toISOString()).toBe(body.dueAt);
+    expect(new Date(body.dueAt).getHours()).toBe(17);
+    expect(await screen.findByText(/Deadline added for weekly log/)).toBeInTheDocument();
+  });
+
+  test('a deadline can be limited to a program, semester, section and batch', async () => {
+    mockGet({ '/deadlines': { deadlines: [] }, '/academics/programs': PROGRAMS, '/students/facets': { sections: ['7A', '7B'], batches: [{ value: 'FA24', label: 'Fall 2024' }] } });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: {} });
+    renderWithAuth(<DeadlinesPage />, { auth: incharge() });
+    await userEvent.selectOptions(await screen.findByLabelText('Program'), 'p1');
+    await userEvent.selectOptions(screen.getByLabelText('Semester'), '7');
+    await userEvent.selectOptions(await screen.findByLabelText('Section'), 'B');
+    await userEvent.selectOptions(screen.getByLabelText('Batch'), 'FA24');
+    fireEvent.change(screen.getByLabelText('Due'), { target: { value: '2027-03-01' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Add deadline' }));
+    expect(post.mock.calls[0][1]).toMatchObject({ docType: 'agreement', program: 'p1', semester: 7, section: 'B', batch: 'FA24' });
+    expect(new Date(post.mock.calls[0][1].dueAt).getHours()).toBe(23); // no time chosen: end of the day
+  });
+
+  test('a refused deadline shows an error toast that goes away by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockGet({ '/deadlines': { deadlines: [] }, '/academics/programs': PROGRAMS });
+      vi.spyOn(api, 'post').mockRejectedValue({ response: { status: 409, data: { error: { code: 'DEADLINE_EXISTS', message: 'An open agreement deadline already exists for all programs.' } } } });
+      renderWithAuth(<DeadlinesPage />, { auth: incharge() });
+      fireEvent.change(screen.getByLabelText('Due'), { target: { value: '2027-03-01' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add deadline' }));
+      const toastEl = await screen.findByRole('alert');
+      expect(toastEl).toHaveTextContent('An open agreement deadline already exists');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(7000);
+      });
+      expect(screen.queryByText(/An open agreement deadline already exists/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

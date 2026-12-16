@@ -9,6 +9,8 @@ import Button from '../../components/ui/Button.jsx';
 import Alert from '../../components/ui/Alert.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import CompletenessBar from '../../components/CompletenessBar.jsx';
+import { toast } from '../../components/ui/Toast.jsx';
+import { cnicError, formatCnic, phoneError } from '../../config/studentIdentity.js';
 
 // Read-only row for the academic details only staff can change.
 function Info({ label, value }) {
@@ -62,6 +64,7 @@ export default function ProfilePage() {
   const [skillText, setSkillText] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  const errors = { phone: phoneError(form.phone), cnic: cnicError(form.cnic) };
   const photoUrl = useBlobUrl(profile.photoFileKey ? '/me/files/photo' : null, profile.photoFileKey);
 
   function addSkill(e) {
@@ -73,6 +76,10 @@ export default function ProfilePage() {
 
   async function save(e) {
     e.preventDefault();
+    if (errors.phone || errors.cnic) {
+      setMessage({ tone: 'error', text: 'Fix the highlighted fields before saving.' });
+      return;
+    }
     setSaving(true);
     setMessage(null);
     // Only send fields that have a value: the server checks the format of each one.
@@ -82,7 +89,7 @@ export default function ProfilePage() {
     try {
       await api.patch('/me/profile', body);
       await reload();
-      setMessage({ tone: 'success', text: 'Profile saved.' });
+      toast.success('Profile saved.');
     } catch (err) {
       setMessage({ tone: 'error', text: errorMessage(err) });
     } finally {
@@ -128,8 +135,26 @@ export default function ProfilePage() {
             <h2 className="mb-4 font-semibold text-white">Personal details</h2>
             <form onSubmit={save} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="Phone number" placeholder="0300 1234567" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-                <Input label="CNIC" placeholder="12345-1234567-1" value={form.cnic} onChange={(e) => setForm({ ...form, cnic: e.target.value })} />
+                <Input
+                  label="Phone number"
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="0300-1234567"
+                  hint="Pakistani mobile number, like 0300-1234567."
+                  error={errors.phone}
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                />
+                <Input
+                  label="CNIC"
+                  inputMode="numeric"
+                  placeholder="12345-1234567-1"
+                  hint="13 digits; the dashes are added for you."
+                  maxLength={15}
+                  error={errors.cnic}
+                  value={form.cnic}
+                  onChange={(e) => setForm({ ...form, cnic: formatCnic(e.target.value) })}
+                />
               </div>
               <div>
                 <p className="mb-2 text-sm font-semibold text-slate-100">Skills (add at least 3)</p>
@@ -158,7 +183,7 @@ export default function ProfilePage() {
                 </div>
               </div>
               <Alert tone={message?.tone}>{message?.text}</Alert>
-              <Button type="submit" loading={saving}>
+              <Button type="submit" loading={saving} disabled={Boolean(errors.phone || errors.cnic)}>
                 Save details
               </Button>
             </form>

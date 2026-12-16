@@ -9,6 +9,7 @@ import { Spinner } from '../../components/ui/Spinner.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import ManageOpportunities from '../staff/ManageOpportunities.jsx';
+import { isInterningStudent } from '../../config/navigation.js';
 
 // Only http(s) links become clickable (the server checks this too).
 export function safeLink(link) {
@@ -73,10 +74,13 @@ export default function OpportunitiesPage() {
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [version, setVersion] = useState(0);
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const canManage = can('opportunities:manage');
+  // A student who is already doing an internship does not see the board (the menu link is hidden too).
+  const hidden = isInterningStudent(me);
 
   useEffect(() => {
+    if (hidden) return;
     api
       .get('/opportunities')
       .then(({ data }) => setList(data.opportunities))
@@ -84,13 +88,22 @@ export default function OpportunitiesPage() {
         setError(errorMessage(err));
         setList([]);
       });
-  }, [version]);
+  }, [version, hidden]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!list || !q) return list;
     return list.filter((o) => `${o.title} ${o.company} ${o.description ?? ''}`.toLowerCase().includes(q));
   }, [list, query]);
+
+  if (hidden) {
+    return (
+      <>
+        <PageHeader eyebrow="Student" title="Opportunities" />
+        <Card className="p-6 text-sm text-muted">You are already doing an internship, so the opportunities board is hidden. Your documents are on the My documents page.</Card>
+      </>
+    );
+  }
 
   return (
     <>
