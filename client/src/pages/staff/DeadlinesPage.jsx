@@ -16,7 +16,7 @@ import { DOCUMENTS, docByType } from '../../config/documents.js';
 export const toIso = (local) => new Date(local).toISOString();
 
 function CreateDeadline({ programs, onSaved }) {
-  const [form, setForm] = useState({ docType: 'intake', program: '', weekNo: '', dueAt: '' });
+  const [form, setForm] = useState({ docType: 'agreement', program: '', weekNo: '', dueAt: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const weekly = docByType[form.docType].weekly;

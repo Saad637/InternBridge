@@ -7,6 +7,7 @@ const { verifySiteSupervisorToken } = require('../middleware/siteToken');
 const { saveMarksSchema } = require('../validators/marking.validators');
 const markingService = require('../services/markingService');
 const { Submission, Evaluation } = require('../models');
+const { approvedInternshipDetails } = require('../services/internshipDetails');
 const { filePath } = require('../utils/storage');
 const ApiError = require('../utils/ApiError');
 
@@ -26,11 +27,11 @@ router.use(
 // What the evaluation page shows: the student, the internship details and any saved draft.
 router.get('/:token', verifySiteSupervisorToken, async (req, res) => {
   const { student, siteLink } = req;
-  const intake = await Submission.findOne({ student: student._id, docType: 'intake', status: 'approved' });
+  const details = await approvedInternshipDetails(student._id);
   const finalReport = await Submission.exists({ student: student._id, docType: 'final_report', status: 'approved', file: { $exists: true } });
   const evaluation = await Evaluation.findOne({ student: student._id, evaluatorRole: 'site' });
   const policy = await markingService.getActivePolicy();
-  const f = intake?.form || {};
+  const f = details?.form || {};
   res.json({
     supervisor: { name: siteLink.siteSupervisorName },
     linkExpiresAt: siteLink.expiresAt,

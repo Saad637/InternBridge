@@ -75,6 +75,7 @@ async function listDeadlines(q) {
 
 async function createDeadline(data, req) {
   const rules = DOC_RULES[data.docType];
+  if (rules.retired) throw ApiError.badRequest(`The ${rules.label.toLowerCase()} is no longer used, so it needs no deadline.`);
   if (data.weekNo && !rules.weekly) throw ApiError.badRequest('Only weekly logs have a week number.');
   if (data.program && !(await Program.exists({ _id: data.program }))) throw ApiError.badRequest('Unknown program.');
   const deadline = await Deadline.create({

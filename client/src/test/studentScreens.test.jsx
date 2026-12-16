@@ -55,23 +55,33 @@ describe('Student dashboard', () => {
     const seeking = screen.getByText('Looking for an internship', { selector: 'h2' }).closest('[aria-current]');
     expect(seeking).toHaveAttribute('aria-current', 'step');
     expect(await screen.findByText('Web Intern')).toBeInTheDocument();
-    expect(screen.getByText('Opens when the Internship Incharge approves your registration')).toBeInTheDocument();
+    expect(screen.getByText('Opens when the Internship Incharge approves your internship agreement')).toBeInTheDocument();
     expect(screen.getByText('Profile 40%')).toBeInTheDocument();
   });
 
-  test('an interning student sees the company from the approved intake form', async () => {
+  test('an interning student (registered before the agreement form) still sees their company', async () => {
     const intake = { _id: 's1', docType: 'intake', status: 'approved', form: { companyName: 'Acme', jobTitle: 'Backend Intern', startDate: '2027-01-10', endDate: '2027-03-10', siteSupervisorName: 'Sara Khan' } };
     mockGet({ '/me/deadlines': { deadlines: [] }, '/submissions': { items: [intake] }, '/opportunities': { opportunities: [] } });
     renderWithAuth(<StudentDashboard />, { auth: studentAuth({ status: 'interning' }) });
     expect(await screen.findByText('Backend Intern at Acme')).toBeInTheDocument();
     expect(screen.getByText('Doing an internship', { selector: 'h2' }).closest('[aria-current]')).toHaveAttribute('aria-current', 'step');
   });
-  test('a student whose registration form was rejected is told why and is not shown as seeking', async () => {
-    const intake = { _id: 's1', docType: 'intake', status: 'rejected', reviews: [{ decision: 'reject', comment: 'The company is not registered.' }] };
+
+  test('an interning student sees the approved agreement and no opportunities', async () => {
+    const agreement = { _id: 's1', docType: 'agreement', status: 'approved', form: { companyName: 'Acme', jobTitle: 'Backend Intern', startDate: '2027-01-10', endDate: '2027-03-10', siteSupervisorName: 'Sara Khan' } };
+    const get = mockGet({ '/me/deadlines': { deadlines: [] }, '/submissions': { items: [agreement] }, '/opportunities': { opportunities: OPPS } });
+    renderWithAuth(<StudentDashboard />, { auth: studentAuth({ status: 'interning' }) });
+    expect(await screen.findByText('Backend Intern at Acme')).toBeInTheDocument();
+    expect(screen.queryByText('Latest opportunities')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Browse' })).not.toBeInTheDocument();
+    expect(get.mock.calls.some(([p]) => p.startsWith('/opportunities'))).toBe(false);
+  });
+  test('a student whose agreement was rejected is told why and is not shown as seeking', async () => {
+    const intake = { _id: 's1', docType: 'agreement', status: 'rejected', reviews: [{ decision: 'reject', comment: 'The company is not registered.' }] };
     mockGet({ '/me/deadlines': { deadlines: [] }, '/submissions': { items: [intake] }, '/opportunities': { opportunities: [] } });
     renderWithAuth(<StudentDashboard />, { auth: studentAuth({ status: 'rejected' }) });
-    expect(await screen.findByRole('alert')).toHaveTextContent('rejected your registration form: "The company is not registered."');
-    expect(screen.getByText('Registration form rejected')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('rejected your internship agreement: "The company is not registered."');
+    expect(screen.getByText('Internship agreement rejected')).toBeInTheDocument();
     expect(screen.queryByText('Looking for an internship', { selector: 'span' })).not.toBeInTheDocument();
   });
 });
@@ -88,6 +98,14 @@ describe('Opportunities page', () => {
     await userEvent.type(screen.getByLabelText('Search opportunities'), 'data');
     expect(screen.queryByText('Web Intern')).not.toBeInTheDocument();
     expect(screen.getByText('Data Intern')).toBeInTheDocument();
+  });
+
+  test('a student already doing an internship sees no opportunities', async () => {
+    const get = mockGet({ '/opportunities': { opportunities: OPPS } });
+    renderWithAuth(<OpportunitiesPage />, { auth: studentAuth({ status: 'interning' }) });
+    expect(screen.getByText(/already doing an internship/)).toBeInTheDocument();
+    expect(screen.queryByText('Web Intern')).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
   });
 
   test('safeLink only allows http and https', () => {
@@ -129,6 +147,32 @@ describe('My documents', () => {
     expect(screen.getByText('Add a conclusion.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Submit for review/ })).toBeEnabled();
   });
+
+  test('order: agreement, proposal, weekly logs, report, summary, certificate last; no registration form', async () => {
+    mockGet({ '/submissions': { items: [] }, '/me/deadlines': { deadlines: [] } });
+    renderWithAuth(<DocumentsPage />, { auth: studentAuth() });
+    await screen.findByText('Internship proposal');
+    expect(screen.queryByText('Internship registration form')).not.toBeInTheDocument();
+    const order = ['Internship agreement', 'Internship proposal', 'Weekly logs', 'Final report', 'Reflective summary', 'Internship certificate'];
+    const nodes = order.map((t) => screen.getByText(t));
+    for (let i = 1; i < nodes.length; i += 1) {
+      expect(nodes[i - 1].compareDocumentPosition(nodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  test('the certificate takes a PDF or an image and refuses other files', async () => {
+    mockGet({ '/submissions': { items: [] }, '/me/deadlines': { deadlines: [] } });
+    renderWithAuth(<DocumentsPage />, { auth: studentAuth() });
+    await userEvent.click((await screen.findByText('Internship certificate')).closest('button'));
+    const input = screen.getByLabelText('File for Internship certificate');
+    expect(input).toHaveAttribute('accept', '.pdf,.png,.jpg,.jpeg');
+    await userEvent.upload(input, new File(['x'], 'cert.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), { applyAccept: false });
+    expect(screen.getByRole('alert')).toHaveTextContent('Internship certificate must be a PDF or image file.');
+    expect(screen.getByRole('button', { name: /Submit for review/ })).toBeDisabled();
+    await userEvent.upload(input, new File(['x'], 'cert.png', { type: 'image/png' }));
+    expect(screen.getByText('cert.png')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Submit for review/ })).toBeEnabled();
+  });
 });
 
 describe('My profile', () => {
@@ -152,25 +196,26 @@ describe('No supervisor yet', () => {
     auth.me = { ...auth.me, supervisor: null };
     renderWithAuth(<DocumentsPage />, { auth });
     expect(await screen.findByText(/do not have a Faculty Supervisor yet/)).toBeInTheDocument();
-    expect(screen.getByText(/Start with the internship registration form/)).toBeInTheDocument();
+    expect(screen.getByText(/Start with the internship agreement/)).toBeInTheDocument();
   });
 
-  test('the registration form says it goes to the Internship Incharge and takes an optional file', async () => {
-    const submission = { _id: 's9', docType: 'intake', status: 'submitted', currentStage: 0, awaiting: 'incharge', form: { companyName: 'Acme' }, reviews: [] };
+  test('the agreement says it goes to the Internship Incharge', async () => {
+    const submission = { _id: 's9', docType: 'agreement', status: 'submitted', currentStage: 0, awaiting: 'incharge', form: { companyName: 'Acme' }, reviews: [] };
     mockGet({ '/submissions': { items: [submission] }, '/me/deadlines': { deadlines: [] } });
     renderWithAuth(<DocumentsPage />, { auth: studentAuth() });
-    const row = (await screen.findByText('Internship registration form')).closest('button');
+    const row = (await screen.findByText('Internship agreement')).closest('button');
     expect(within(row).getByText('with Internship Incharge')).toBeInTheDocument();
   });
 
-  test('a draft registration form shows the optional file picker', async () => {
-    const submission = { _id: 's10', docType: 'intake', status: 'draft', form: { companyName: 'Acme' }, reviews: [] };
+  test('a draft agreement is a form with fields and an optional signed copy', async () => {
+    const submission = { _id: 's10', docType: 'agreement', status: 'draft', form: { companyName: 'Acme' }, reviews: [] };
     mockGet({ '/submissions': { items: [submission] }, '/me/deadlines': { deadlines: [] } });
     renderWithAuth(<DocumentsPage />, { auth: studentAuth() });
-    await userEvent.click((await screen.findByText('Internship registration form')).closest('button'));
+    await userEvent.click((await screen.findByText('Internship agreement')).closest('button'));
     expect(screen.getByText(/Approved by: Internship Incharge\./)).toBeInTheDocument();
-    expect(screen.getByText(/Signed registration form \(optional\)/)).toBeInTheDocument();
-    expect(screen.getByLabelText('File for Internship registration form')).toBeInTheDocument();
+    expect(screen.getByLabelText('Company name')).toHaveValue('Acme');
+    expect(screen.getByText(/Signed agreement \(optional\)/)).toBeInTheDocument();
+    expect(screen.getByLabelText('File for Internship agreement')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Submit for review/ })).toBeEnabled();
   });
 });

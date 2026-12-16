@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { DOC_TYPES, DOC_RULES, SUBMISSION_STATUSES } = require('../constants/documents');
+const { DOC_TYPES, DOC_RULES, SUBMISSION_STATUSES, activeStageIndex } = require('../constants/documents');
 
 const fileSchema = new mongoose.Schema(
   {
@@ -35,7 +35,7 @@ const submissionSchema = new mongoose.Schema(
     weekNo: { type: Number, default: null }, // only for weekly logs
     status: { type: String, enum: SUBMISSION_STATUSES, default: 'draft', index: true },
     currentStage: { type: Number, default: 0 }, // index into DOC_RULES[docType].chain
-    form: { type: mongoose.Schema.Types.Mixed }, // intake form fields
+    form: { type: mongoose.Schema.Types.Mixed }, // agreement (and retired intake) form fields
     file: { type: fileSchema },
     previousFiles: [fileSchema], // older uploads are kept, never overwritten
     submittedAt: { type: Date },
@@ -51,7 +51,7 @@ submissionSchema.index({ status: 1, docType: 1, currentStage: 1 });
 // Which stage is waiting for a decision right now: 'faculty', 'office', 'incharge' or null.
 submissionSchema.virtual('awaiting').get(function awaiting() {
   if (this.status !== 'submitted') return null;
-  return DOC_RULES[this.docType]?.chain[this.currentStage] ?? null;
+  return DOC_RULES[this.docType]?.chain[activeStageIndex(this.docType, this.currentStage)] ?? null;
 });
 
 module.exports = mongoose.model('Submission', submissionSchema);

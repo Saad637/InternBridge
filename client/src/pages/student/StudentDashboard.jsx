@@ -8,13 +8,15 @@ import Badge from '../../components/ui/Badge.jsx';
 import Alert from '../../components/ui/Alert.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import CompletenessBar from '../../components/CompletenessBar.jsx';
-import { DOCUMENTS, STATUS } from '../../config/documents.js';
+import { DOCUMENTS, STATUS, approvedInternship } from '../../config/documents.js';
 import { statusInfo } from '../../config/internshipStatus.js';
 
 // Loads a list and gives [] if the call fails, so one failing panel never breaks the page.
+// Pass null as the path to skip loading.
 function useList(path, key) {
   const [list, setList] = useState(null);
   useEffect(() => {
+    if (!path) return undefined;
     let alive = true;
     api
       .get(path)
@@ -48,14 +50,16 @@ function Panel({ active, icon: Icon, eyebrow, title, inactiveNote, children }) {
   );
 }
 
+// opportunities is undefined for a student who is already doing an internship: the board is hidden for them.
 function SeekingPanel({ active, completeness, opportunities, intake }) {
+  const showOpportunities = opportunities !== undefined;
   const intakeStatus = STATUS[intake?.status ?? 'none'];
   const rejectedComment = intake?.status === 'rejected' ? intake.reviews?.at(-1)?.comment : null;
   return (
     <Panel active={active} icon={Search} eyebrow="Panel 1" title="Looking for an internship" inactiveNote="Done">
       {intake?.status === 'rejected' && (
         <Alert tone="error">
-          The Internship Incharge rejected your registration form{rejectedComment ? `: "${rejectedComment}"` : '.'} Fix it on the{' '}
+          The Internship Incharge rejected your internship agreement{rejectedComment ? `: "${rejectedComment}"` : '.'} Fix it on the{' '}
           <Link to="/documents" className="font-semibold underline">
             Documents
           </Link>{' '}
@@ -70,41 +74,45 @@ function SeekingPanel({ active, completeness, opportunities, intake }) {
             Profile
           </Link>
         </li>
+        {showOpportunities && (
+          <li className="flex items-center justify-between gap-3 rounded-xl border border-line/60 px-3 py-2">
+            <span className="text-slate-200">2. Apply to companies on the opportunities board</span>
+            <Link to="/opportunities" className="font-semibold text-accent hover:underline">
+              Browse
+            </Link>
+          </li>
+        )}
         <li className="flex items-center justify-between gap-3 rounded-xl border border-line/60 px-3 py-2">
-          <span className="text-slate-200">2. Apply to companies on the opportunities board</span>
-          <Link to="/opportunities" className="font-semibold text-accent hover:underline">
-            Browse
-          </Link>
-        </li>
-        <li className="flex items-center justify-between gap-3 rounded-xl border border-line/60 px-3 py-2">
-          <span className="text-slate-200">3. Got an offer? Register it (registration form)</span>
+          <span className="text-slate-200">{showOpportunities ? 3 : 2}. Got an offer? Fill in the internship agreement</span>
           <Badge tone={intakeStatus.tone}>{intakeStatus.label}</Badge>
         </li>
       </ol>
-      <div>
-        <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-100">
-          <Sparkles className="h-4 w-4 text-gold" /> Latest opportunities
-        </h3>
-        {opportunities === null ? (
-          <p className="text-sm text-muted">Loading…</p>
-        ) : opportunities.length === 0 ? (
-          <p className="text-sm text-muted">Nothing posted yet. The Internship Incharge will post company links here.</p>
-        ) : (
-          <ul className="divide-y divide-line/50">
-            {opportunities.slice(0, 3).map((o) => (
-              <li key={o._id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span>
-                  <span className="font-medium text-white">{o.title}</span>
-                  <span className="text-muted"> · {o.company}</span>
-                </span>
-                <a href={o.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:underline">
-                  Apply <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {showOpportunities && (
+        <div>
+          <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-100">
+            <Sparkles className="h-4 w-4 text-gold" /> Latest opportunities
+          </h3>
+          {opportunities === null ? (
+            <p className="text-sm text-muted">Loading…</p>
+          ) : opportunities.length === 0 ? (
+            <p className="text-sm text-muted">Nothing posted yet. The Internship Incharge will post company links here.</p>
+          ) : (
+            <ul className="divide-y divide-line/50">
+              {opportunities.slice(0, 3).map((o) => (
+                <li key={o._id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span>
+                    <span className="font-medium text-white">{o.title}</span>
+                    <span className="text-muted"> · {o.company}</span>
+                  </span>
+                  <a href={o.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-accent hover:underline">
+                    Apply <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </Panel>
   );
 }
@@ -116,7 +124,7 @@ function InterningPanel({ active, intake, submissions, deadlines }) {
   const docsDone = DOCUMENTS.filter((d) => approvedTypes.has(d.type)).length;
   const upcoming = (deadlines ?? []).filter((d) => !d.locked).slice(0, 3);
   return (
-    <Panel active={active} icon={Briefcase} eyebrow="Panel 2" title="Doing an internship" inactiveNote="Opens when the Internship Incharge approves your registration">
+    <Panel active={active} icon={Briefcase} eyebrow="Panel 2" title="Doing an internship" inactiveNote="Opens when the Internship Incharge approves your internship agreement">
       {form ? (
         <div className="flex items-center gap-3 rounded-xl bg-ink-800 px-4 py-3">
           <Building2 className="h-5 w-5 text-accent" />
@@ -130,7 +138,7 @@ function InterningPanel({ active, intake, submissions, deadlines }) {
           </div>
         </div>
       ) : (
-        <p className="text-sm text-muted">Your company details appear here once the Internship Incharge approves your registration form.</p>
+        <p className="text-sm text-muted">Your company details appear here once the Internship Incharge approves your internship agreement.</p>
       )}
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-xl border border-line/60 p-3">
@@ -219,10 +227,12 @@ export default function StudentDashboard() {
   const { user, me } = useAuth();
   const deadlines = useList('/me/deadlines', 'deadlines');
   const submissions = useList('/submissions?limit=100', 'items');
-  const opportunities = useList('/opportunities', 'opportunities');
   const status = statusInfo(me.profile?.internshipStatus);
   const interning = me.profile?.internshipStatus === 'interning';
-  const intake = (submissions ?? []).find((s) => s.docType === 'intake');
+  // Students already doing an internship no longer see the opportunities board.
+  const opportunities = useList(interning ? null : '/opportunities', 'opportunities');
+  // The internship agreement (or, for older students, their approved registration form).
+  const intake = approvedInternship(submissions ?? []) ?? (submissions ?? []).find((s) => s.docType === 'agreement');
 
   return (
     <>
@@ -240,7 +250,7 @@ export default function StudentDashboard() {
         chip={me.completeness ? `Profile ${me.completeness.percent}%` : null}
       />
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
-        <SeekingPanel active={!interning} completeness={me.completeness} opportunities={opportunities} intake={intake} />
+        <SeekingPanel active={!interning} completeness={me.completeness} opportunities={interning ? undefined : opportunities} intake={intake} />
         <InterningPanel active={interning} intake={intake} submissions={submissions ?? []} deadlines={deadlines} />
       </div>
       <DeadlineTable deadlines={deadlines} />

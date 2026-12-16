@@ -86,10 +86,14 @@ describe('Assigning students', () => {
     expect(res.body.error.message).toMatch(/FA22-BCS-001/);
   });
 
-  test('a co-supervisor can be added, but not twice', async () => {
+  test('a co-supervisor can no longer be added (400); an older co row stays as history', async () => {
     const body = { facultyId: id(csFaculty2), studentIds: [id(w.csStudent1)], type: 'co' };
-    expect((await as('pi').post('/api/v1/assignments', body)).status).toBe(201);
-    expect((await as('pi').post('/api/v1/assignments', body)).status).toBe(409);
+    expect((await as('pi').post('/api/v1/assignments', body)).status).toBe(400);
+    // Historical co-supervisor rows are kept, and not listed as current assignments.
+    await SupervisorAssignment.create({ student: w.csStudent1._id, faculty: csFaculty2.user ?? csFaculty2._id, type: 'co' });
+    const current = await as('pi').get('/api/v1/assignments');
+    expect(current.body.items.every((a) => a.type === 'primary')).toBe(true);
+    expect(await SupervisorAssignment.countDocuments({ student: w.csStudent1._id, type: 'co' })).toBe(1);
     // Both supervisors can now see the student.
     expect((await as('faculty').get(`/api/v1/students/${id(w.csStudent1)}`)).status).toBe(200);
     expect((await as('faculty2').get(`/api/v1/students/${id(w.csStudent1)}`)).status).toBe(200);
@@ -164,7 +168,8 @@ describe('Reassigning with history', () => {
   });
 
   test('a co-supervisor promoted to primary loses the co row', async () => {
-    await as('pi').post('/api/v1/assignments', { facultyId: id(csFaculty2), studentIds: [id(w.csStudent1)], type: 'co' });
+    // An older co-supervisor row (co-supervisors can no longer be assigned through the API).
+    await SupervisorAssignment.create({ student: w.csStudent1._id, faculty: csFaculty2.user ?? csFaculty2._id, type: 'co' });
     const res = await as('pi').post('/api/v1/assignments/reassign', { toFacultyId: id(csFaculty2), studentIds: [id(w.csStudent1)], reason: 'Promote co-supervisor' });
     expect(res.status).toBe(200);
     const active = await SupervisorAssignment.find({ student: w.csStudent1._id, isActive: true });

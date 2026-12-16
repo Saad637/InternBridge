@@ -11,23 +11,12 @@ import { Spinner } from '../../components/ui/Spinner.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import DataTable from '../../components/DataTable.jsx';
 import FileViewer from '../../components/FileViewer.jsx';
-import { docByType } from '../../config/documents.js';
-
-const FORM_LABELS = {
-  companyName: 'Company',
-  jobTitle: 'Job title',
-  companyAddress: 'Address',
-  mode: 'Mode',
-  startDate: 'Start',
-  endDate: 'End',
-  siteSupervisorName: 'Site supervisor',
-  siteSupervisorEmail: 'Supervisor email',
-  siteSupervisorPhone: 'Supervisor phone',
-  siteSupervisorDesignation: 'Designation',
-};
+import { INTERNSHIP_GATE_DOCS, docByType } from '../../config/documents.js';
+import AgreementFields from '../../components/AgreementFields.jsx';
+import StudentFilters, { EMPTY_FILTERS, filterParams, hasActiveFilters } from '../../components/StudentFilters.jsx';
 
 const docLabel = (s) => `${docByType[s.docType]?.label ?? s.docType}${s.weekNo ? ` (week ${s.weekNo})` : ''}`;
-const showValue = (k, v) => (k.endsWith('Date') ? new Date(v).toLocaleDateString() : String(v));
+const isGate = (s) => INTERNSHIP_GATE_DOCS.includes(s.docType);
 
 // The decision panel for one document.
 export function ReviewPanel({ submission, onDone }) {
@@ -60,29 +49,25 @@ export function ReviewPanel({ submission, onDone }) {
         <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted">{student?.regNo}</p>
         <h2 className="text-lg font-bold text-white">{student?.user?.name}</h2>
         <p className="text-sm text-muted">{docLabel(submission)}</p>
+        <p className="mt-1 flex flex-wrap gap-2 text-xs text-muted">
+          {student?.program?.code && <Badge>{student.program.code}</Badge>}
+          {student?.section && <Badge>Section {student.semester}{student.section}</Badge>}
+          {student?.batch && <Badge>{student.batch.label}</Badge>}
+        </p>
         {submission.awaiting === 'office' && <Badge tone="brand">Approved by the Faculty Supervisor, now with the office</Badge>}
-        {submission.awaiting === 'incharge' && <Badge tone="brand">Internship registration: after you approve, assign a Faculty Supervisor</Badge>}
+        {submission.awaiting === 'incharge' && <Badge tone="brand">Internship agreement: after you approve, assign a Faculty Supervisor</Badge>}
       </div>
 
-      {submission.form && (
-        <h3 className="text-sm font-semibold text-slate-100">{submission.docType === 'intake' ? 'Registration details filled in by the student' : 'Form details'}</h3>
-      )}
-      {submission.form && (
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-          {Object.entries(submission.form).map(([k, v]) => (
-            <div key={k}>
-              <dt className="text-xs text-muted">{FORM_LABELS[k] ?? k}</dt>
-              <dd className="text-slate-100">{showValue(k, v)}</dd>
-            </div>
-          ))}
-        </dl>
+      {submission.form && <h3 className="text-sm font-semibold text-slate-100">{isGate(submission) ? 'Internship agreement details' : 'Form details'}</h3>}
+      <AgreementFields form={submission.form} />
+      {isGate(submission) && !submission.form && (
+        <Alert tone="info">This agreement was sent before agreements became a form, so it has only the uploaded file. Press Request changes to ask the student to fill in the details.</Alert>
       )}
       {submission.file ? (
-        <FileViewer path={`/submissions/${submission._id}/file`} file={submission.file} title={submission.docType === 'intake' ? 'Signed registration form' : 'Uploaded file'} />
+        <FileViewer path={`/submissions/${submission._id}/file`} file={submission.file} title={isGate(submission) ? 'Signed agreement (optional attachment)' : 'Uploaded file'} />
       ) : (
-        submission.docType === 'intake' && (
-          <Alert tone="info">The student did not attach a signed registration form. Decide from the details above, or press Request changes and ask them to upload it.</Alert>
-        )
+        isGate(submission) &&
+        submission.form && <p className="text-xs text-muted">No signed copy attached. The details above are what you approve.</p>
       )}
 
       {submission.reviews?.length > 0 && (
@@ -114,7 +99,8 @@ export function ReviewPanel({ submission, onDone }) {
 }
 
 export default function ReviewQueuePage() {
-  const { data, error, loading, reload } = useFetch('/submissions', { awaiting: 'me', limit: 100 });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const { data, error, loading, reload } = useFetch('/submissions', { awaiting: 'me', limit: 100, ...filterParams(filters) });
   const [selectedId, setSelectedId] = useState(null);
   const items = data?.items ?? [];
   const selected = items.find((s) => s._id === selectedId);
@@ -127,6 +113,7 @@ export default function ReviewQueuePage() {
   const columns = [
     { key: 'student', label: 'Student', render: (s) => <span className="font-medium text-white">{s.student?.user?.name}</span> },
     { key: 'regNo', label: 'Reg. no.', render: (s) => <span className="font-mono text-xs">{s.student?.regNo}</span> },
+    { key: 'program', label: 'Program', render: (s) => `${s.student?.program?.code ?? ''} ${s.student?.semester ?? ''}${s.student?.section ?? ''}`.trim() },
     { key: 'doc', label: 'Document', render: (s) => (s.form?.companyName ? `${docLabel(s)}: ${s.form.companyName}` : docLabel(s)) },
     { key: 'submittedAt', label: 'Submitted', render: (s) => (s.submittedAt ? new Date(s.submittedAt).toLocaleDateString() : '–') },
     {
@@ -145,6 +132,7 @@ export default function ReviewQueuePage() {
     <>
       <PageHeader eyebrow="Reviews" title="Review queue" subtitle="Documents waiting for your decision, oldest first. Press Review to open one and Approve, Request changes or Reject." chip={data ? items.length : null} />
       <Alert tone="error">{error}</Alert>
+      <StudentFilters value={filters} onChange={setFilters} className="mb-4" />
       {loading && !data ? (
         <Spinner />
       ) : (
@@ -153,7 +141,7 @@ export default function ReviewQueuePage() {
             <DataTable
               columns={columns}
               rows={items}
-              empty="Nothing is waiting for you. A student's document comes here only after they press Submit for review; registration forms come straight to the Internship Incharge, and agreements reach the office after the Faculty Supervisor approves them."
+              empty={hasActiveFilters(filters) ? 'No documents match these filters.' : "Nothing is waiting for you. A student's document comes here only after they press Submit for review; internship agreements come straight to the Internship Incharge, and certificates reach the office after the Faculty Supervisor approves them."}
               onRowClick={(s) => setSelectedId(s._id)}
               selectedKey={selectedId}
             />

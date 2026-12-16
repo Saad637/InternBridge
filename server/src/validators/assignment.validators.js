@@ -1,4 +1,5 @@
 const { z, objectId } = require('./common');
+const { studentListOptions } = require('./student.validators');
 
 const assignmentParams = z.object({ assignmentId: objectId });
 
@@ -14,7 +15,8 @@ const createAssignmentSchema = z
   .object({
     facultyId: objectId,
     studentIds: studentIdList,
-    type: z.enum(['primary', 'co']).default('primary'),
+    // Only primary supervisors are assigned now (co-supervisors were removed from the workflow).
+    type: z.literal('primary', { message: 'Only a primary supervisor can be assigned.' }).default('primary'),
     reason: z.string().trim().max(300).optional(),
   })
   .strict();
@@ -43,7 +45,7 @@ const listAssignmentsQuery = z.object({
 });
 
 const unassignedQuery = z.object({
-  program: objectId.optional(),
+  ...studentListOptions,
   semester: z.coerce.number().int().min(1).max(12).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),

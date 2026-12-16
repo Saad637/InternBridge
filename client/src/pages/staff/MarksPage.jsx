@@ -11,6 +11,7 @@ import Alert from '../../components/ui/Alert.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import DataTable from '../../components/DataTable.jsx';
+import StudentFilters, { EMPTY_FILTERS, filterParams } from '../../components/StudentFilters.jsx';
 import { EVALUATORS, checkMarks, slotForRole } from '../../config/marking.js';
 import { statusInfo } from '../../config/internshipStatus.js';
 
@@ -193,8 +194,8 @@ function StudentMarks({ student, onChanged }) {
 }
 
 export default function MarksPage() {
-  const [search, setSearch] = useState('');
-  const students = useFetch('/students', { limit: 100, ...(search.trim() && { search: search.trim() }) });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const students = useFetch('/students', { limit: 100, ...filterParams(filters) });
   const results = useFetch('/marks', { limit: 100 });
   const [selected, setSelected] = useState(null);
   const byStudent = new Map((results.data?.items ?? []).map((r) => [r.student?._id ?? r.student, r]));
@@ -202,6 +203,7 @@ export default function MarksPage() {
   const columns = [
     { key: 'regNo', label: 'Reg. no.', render: (s) => <span className="font-mono text-xs">{s.regNo}</span> },
     { key: 'name', label: 'Name', render: (s) => s.user?.name },
+    { key: 'program', label: 'Program', render: (s) => `${s.program?.code ?? ''} ${s.semester}${s.section ?? ''}` },
     { key: 'status', label: 'Internship', render: (s) => <Badge tone={statusInfo(s.internshipStatus).tone}>{statusInfo(s.internshipStatus).label}</Badge> },
     { key: 'total', label: 'Total', render: (s) => <span className="font-mono">{byStudent.get(s._id)?.total ?? 0}/100</span> },
     {
@@ -218,10 +220,8 @@ export default function MarksPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Evaluation" title="Marks" subtitle="20 office marks + 40 Faculty Supervisor + 40 Site Supervisor. Marking opens once the intake form is approved." chip={students.data ? students.data.total : null} />
-      <div className="mb-4 max-w-sm">
-        <Input aria-label="Search students" placeholder="Search name or reg. no." value={search} onChange={(e) => setSearch(e.target.value)} />
-      </div>
+      <PageHeader eyebrow="Evaluation" title="Marks" subtitle="20 office marks + 40 Faculty Supervisor + 40 Site Supervisor. Marking opens once the internship agreement is approved." chip={students.data ? students.data.total : null} />
+      <StudentFilters value={filters} onChange={setFilters} className="mb-4" />
       <Alert tone="error">{students.error}</Alert>
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="lg:col-span-3">

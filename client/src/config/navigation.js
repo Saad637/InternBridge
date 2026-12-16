@@ -1,6 +1,7 @@
 // One list drives BOTH the sidebar menu and the routes in App.jsx.
 // "tone": colour of the small round icon in the pill menu.
 // "permissions": the user needs ANY one of them (same rule as the server's authorizePermission).
+// "hideWhenInterning": hidden for a student who is already doing an internship.
 // Permission codes match server/src/constants/permissions.js.
 import {
   LayoutDashboard,
@@ -24,7 +25,7 @@ export const NAV_ITEMS = [
   // Student
   { path: '/profile', tone: 'bg-sky-500', label: 'My profile', icon: UserRound, permissions: ['profile:update_own'] },
   { path: '/documents', tone: 'bg-teal-500', label: 'My documents', icon: FileText, permissions: ['documents:upload_own'] },
-  { path: '/opportunities', tone: 'bg-amber-500', label: 'Opportunities', icon: Briefcase, permissions: ['opportunities:read', 'opportunities:manage'] },
+  { path: '/opportunities', tone: 'bg-amber-500', label: 'Opportunities', icon: Briefcase, permissions: ['opportunities:read', 'opportunities:manage'], hideWhenInterning: true },
 
   // Staff
   { path: '/students', tone: 'bg-teal-500', label: 'Students', icon: GraduationCap, permissions: ['profile:read'] },
@@ -38,7 +39,10 @@ export const NAV_ITEMS = [
   { path: '/audit', tone: 'bg-slate-500', label: 'Audit log', icon: ScrollText, permissions: ['audit:read'] },
 ];
 
+// A student who is already doing an internship (staff are never "interning").
+export const isInterningStudent = (me) => me?.profile?.internshipStatus === 'interning' && !me?.permissions?.includes('opportunities:manage');
+
 // The menu items a user may see.
-export function visibleNavItems(can) {
-  return NAV_ITEMS.filter((item) => item.permissions.length === 0 || can(...item.permissions));
+export function visibleNavItems(can, me) {
+  return NAV_ITEMS.filter((item) => (item.permissions.length === 0 || can(...item.permissions)) && !(item.hideWhenInterning && isInterningStudent(me)));
 }

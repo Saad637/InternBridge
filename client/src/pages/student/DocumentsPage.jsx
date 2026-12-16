@@ -9,9 +9,10 @@ import Input from '../../components/ui/Input.jsx';
 import Alert from '../../components/ui/Alert.jsx';
 import { Spinner } from '../../components/ui/Spinner.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
-import { DOCUMENTS, EDITABLE, STAGE_LABELS, STATUS, docByType, waitingFor } from '../../config/documents.js';
+import { DOCUMENTS, EDITABLE, STAGE_LABELS, STATUS, waitingFor } from '../../config/documents.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 
+// The internship agreement form (same fields the retired registration form had).
 const INTAKE_FIELDS = [
   { name: 'companyName', label: 'Company name' },
   { name: 'jobTitle', label: 'Your job title' },
@@ -97,7 +98,7 @@ function Editor({ doc, submission, weekNo, deadline, onChanged }) {
 
   async function save() {
     const body = new FormData();
-    if (!doc.needsFile) body.append('form', JSON.stringify(cleanIntake(form)));
+    if (doc.needsForm) body.append('form', JSON.stringify(cleanIntake(form)));
     if (file) body.append('file', file);
     if (submission) {
       return (await api.patch(`/submissions/${submission._id}`, body)).data.submission;
@@ -112,7 +113,7 @@ function Editor({ doc, submission, weekNo, deadline, onChanged }) {
     setMessage(null);
     try {
       let saved = submission;
-      if (action === 'save' || file || !doc.needsFile || !submission) saved = await save();
+      if (action === 'save' || file || doc.needsForm || !submission) saved = await save();
       if (action === 'submit') await api.post(`/submissions/${saved._id}/submit`);
       setFile(null);
       setMessage({ tone: 'success', text: action === 'submit' ? 'Sent for review.' : 'Draft saved.' });
@@ -122,6 +123,20 @@ function Editor({ doc, submission, weekNo, deadline, onChanged }) {
     } finally {
       setBusy('');
     }
+  }
+
+  // Documents with a narrower list of types (the certificate) refuse other files right away.
+  function pickFile(e) {
+    const chosen = e.target.files[0] ?? null;
+    const allowed = doc.accept?.split(',');
+    if (chosen && allowed && !allowed.some((ext) => chosen.name.toLowerCase().endsWith(ext))) {
+      setFile(null);
+      setMessage({ tone: 'error', text: `${doc.label} must be a ${doc.fileHint ?? 'supported'} file.` });
+      e.target.value = '';
+      return;
+    }
+    setMessage(null);
+    setFile(chosen);
   }
 
   const filePicker = (
@@ -134,8 +149,8 @@ function Editor({ doc, submission, weekNo, deadline, onChanged }) {
       {editable && (
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-ink-800 px-4 py-2.5 text-sm font-semibold text-slate-100 ring-1 ring-inset ring-line hover:bg-ink-700">
           <FileUp className="h-4 w-4" />
-          {file ? file.name : submission?.file ? 'Choose a newer file' : 'Choose file (PDF or DOCX)'}
-          <input type="file" className="hidden" accept=".pdf,.docx,.png,.jpg,.jpeg" aria-label={`File for ${doc.label}`} onChange={(e) => setFile(e.target.files[0] ?? null)} />
+          {file ? file.name : submission?.file ? 'Choose a newer file' : `Choose file (${doc.fileHint ?? 'PDF or DOCX'})`}
+          <input type="file" className="hidden" accept={doc.accept ?? '.pdf,.docx,.png,.jpg,.jpeg'} aria-label={`File for ${doc.label}`} onChange={pickFile} />
         </label>
       )}
     </div>
@@ -148,13 +163,13 @@ function Editor({ doc, submission, weekNo, deadline, onChanged }) {
       </p>
       {locked && <Alert tone="warning">The deadline has passed, so this document is view only. Ask the Internship Incharge for an extension.</Alert>}
       {!locked && submission?.status === 'rejected' && (
-        <Alert tone="warning">This document was rejected. Read the comment below, fix it (for the registration form you can enter a different company), then submit again.</Alert>
+        <Alert tone="warning">This document was rejected. Read the comment below, fix it (for the internship agreement you can enter a different company), then submit again.</Alert>
       )}
       {!locked && submission && !EDITABLE.includes(submission.status) && (
         <Alert tone="info">This document is {STATUS[submission.status].label.toLowerCase()} and cannot be edited now.</Alert>
       )}
 
-      {!doc.needsFile ? (
+      {doc.needsForm ? (
         <fieldset disabled={!editable} className="grid gap-4 sm:grid-cols-2">
           {INTAKE_FIELDS.map((f) => (
             <Input
@@ -185,9 +200,9 @@ function Editor({ doc, submission, weekNo, deadline, onChanged }) {
       ) : (
         filePicker
       )}
-      {!doc.needsFile && doc.allowsFile && (
+      {doc.needsForm && doc.allowsFile && (
         <div className="space-y-2">
-          <p className="text-sm text-muted">Signed registration form (optional): attach a scan or PDF if you have one.</p>
+          <p className="text-sm text-muted">Signed agreement (optional): attach a scan or PDF if you have one.</p>
           {filePicker}
         </div>
       )}
@@ -231,6 +246,29 @@ function DocumentRow({ doc, submission, weekNo, deadline, onChanged, title }) {
   );
 }
 
+// The weekly logs, shown in their place in the list (right after the internship proposal).
+function WeeklyLogs({ doc, logs, nextWeek, extraWeek, setExtraWeek, deadlines, onChanged }) {
+  return (
+    <section aria-label="Weekly logs" className="py-3">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">Weekly logs</h2>
+        {!extraWeek && nextWeek <= 20 && (
+          <Button variant="secondary" onClick={() => setExtraWeek(true)}>
+            <Plus className="h-4 w-4" /> Add week {nextWeek}
+          </Button>
+        )}
+      </div>
+      <div className="space-y-3">
+        {logs.length === 0 && !extraWeek && <Card className="p-5 text-sm text-muted">No weekly logs yet. Add week 1 when your internship starts.</Card>}
+        {logs.map((s) => (
+          <DocumentRow key={s._id} doc={doc} submission={s} weekNo={s.weekNo} title={`Week ${s.weekNo}`} deadline={deadlineFor(deadlines, 'weekly_log', s.weekNo)} onChanged={onChanged} />
+        ))}
+        {extraWeek && <DocumentRow doc={doc} weekNo={nextWeek} title={`Week ${nextWeek} (new)`} deadline={deadlineFor(deadlines, 'weekly_log', nextWeek)} onChanged={onChanged} />}
+      </div>
+    </section>
+  );
+}
+
 export default function DocumentsPage() {
   const { me } = useAuth();
   const [submissions, setSubmissions] = useState(null);
@@ -256,11 +294,13 @@ export default function DocumentsPage() {
 
   if (submissions === null) return <Spinner />;
 
-  const byType = (type) => submissions.find((s) => s.docType === type);
+  // Students who registered before the agreement replaced the registration form: their approved
+  // registration is shown in the agreement's place (read only), so they are not asked again.
+  const legacyRegistration = submissions.find((s) => s.docType === 'intake' && s.status === 'approved');
+  const byType = (type) => submissions.find((s) => s.docType === type) ?? (type === 'agreement' ? legacyRegistration : undefined);
   const logs = submissions.filter((s) => s.docType === 'weekly_log').sort((a, b) => a.weekNo - b.weekNo);
   const nextWeek = (logs.at(-1)?.weekNo ?? 0) + 1;
   const approved = submissions.filter((s) => s.status === 'approved').length;
-  const weekly = docByType.weekly_log;
 
   return (
     <>
@@ -269,31 +309,19 @@ export default function DocumentsPage() {
       {me?.supervisor === null && (
         <div className="mb-4">
           <Alert tone="warning">
-            You do not have a Faculty Supervisor yet. Start with the internship registration form: it goes to the Internship Incharge and needs no supervisor. After it is approved you get a supervisor, and then you can submit your other documents.
+            You do not have a Faculty Supervisor yet. Start with the internship agreement: it goes to the Internship Incharge and needs no supervisor. After it is approved you get a supervisor, and then you can submit your other documents.
           </Alert>
         </div>
       )}
       {me?.supervisor && <p className="mb-4 text-sm text-muted">Your Faculty Supervisor: <span className="font-semibold text-slate-100">{me.supervisor.name}</span></p>}
       <div className="space-y-3">
-        {DOCUMENTS.filter((d) => !d.weekly).map((doc) => (
-          <DocumentRow key={doc.type} doc={doc} submission={byType(doc.type)} deadline={deadlineFor(deadlines, doc.type)} onChanged={load} />
-        ))}
-      </div>
-
-      <div className="mb-3 mt-8 flex items-center justify-between">
-        <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">Weekly logs</h2>
-        {!extraWeek && nextWeek <= 20 && (
-          <Button variant="secondary" onClick={() => setExtraWeek(true)}>
-            <Plus className="h-4 w-4" /> Add week {nextWeek}
-          </Button>
+        {DOCUMENTS.map((doc) =>
+          doc.weekly ? (
+            <WeeklyLogs key={doc.type} doc={doc} logs={logs} nextWeek={nextWeek} extraWeek={extraWeek} setExtraWeek={setExtraWeek} deadlines={deadlines} onChanged={load} />
+          ) : (
+            <DocumentRow key={doc.type} doc={doc} submission={byType(doc.type)} deadline={deadlineFor(deadlines, doc.type)} onChanged={load} />
+          )
         )}
-      </div>
-      <div className="space-y-3">
-        {logs.length === 0 && !extraWeek && <Card className="p-5 text-sm text-muted">No weekly logs yet. Add week 1 when your internship starts.</Card>}
-        {logs.map((s) => (
-          <DocumentRow key={s._id} doc={weekly} submission={s} weekNo={s.weekNo} title={`Week ${s.weekNo}`} deadline={deadlineFor(deadlines, 'weekly_log', s.weekNo)} onChanged={load} />
-        ))}
-        {extraWeek && <DocumentRow doc={weekly} weekNo={nextWeek} title={`Week ${nextWeek} (new)`} deadline={deadlineFor(deadlines, 'weekly_log', nextWeek)} onChanged={load} />}
       </div>
     </>
   );

@@ -4,13 +4,13 @@ import { api, errorMessage } from '../../api/client.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { useFetch } from '../../hooks/useFetch.js';
 import Card from '../../components/ui/Card.jsx';
-import Badge from '../../components/ui/Badge.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Input from '../../components/ui/Input.jsx';
 import Select from '../../components/ui/Select.jsx';
 import Alert from '../../components/ui/Alert.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import DataTable from '../../components/DataTable.jsx';
+import StudentFilters, { EMPTY_FILTERS, filterParams, hasActiveFilters } from '../../components/StudentFilters.jsx';
 
 function FacultySelect({ faculty, value, onChange, label }) {
   return (
@@ -28,14 +28,14 @@ function FacultySelect({ faculty, value, onChange, label }) {
 export default function AssignmentsPage() {
   const { can } = useAuth();
   const canManage = can('assignments:manage');
-  const unassigned = useFetch('/assignments/unassigned', { limit: 100 });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const unassigned = useFetch('/assignments/unassigned', { limit: 100, ...filterParams(filters) });
   const active = useFetch('/assignments', { active: 'true', limit: 100 });
   const faculty = useFetch('/faculty', { limit: 100 });
   const facultyList = faculty.data?.items ?? [];
 
   const [picked, setPicked] = useState(new Set());
   const [facultyId, setFacultyId] = useState('');
-  const [type, setType] = useState('primary');
   const [move, setMove] = useState(null); // { assignment, toFacultyId, reason, mode: 'reassign' | 'end' }
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +57,8 @@ export default function AssignmentsPage() {
     setBusy(true);
     setMessage(null);
     try {
-      await api.post('/assignments', { facultyId, studentIds: [...picked], type });
+      // Only a primary supervisor is assigned (co-supervisors are no longer part of the workflow).
+      await api.post('/assignments', { facultyId, studentIds: [...picked] });
       setMessage({ tone: 'success', text: `${picked.size} student(s) assigned.` });
       setPicked(new Set());
       reloadAll();
@@ -100,13 +101,13 @@ export default function AssignmentsPage() {
     { key: 'regNo', label: 'Reg. no.', render: (s) => <span className="font-mono text-xs">{s.regNo}</span> },
     { key: 'name', label: 'Name', render: (s) => s.user?.name },
     { key: 'program', label: 'Program', render: (s) => s.program?.code },
-    { key: 'semester', label: 'Sem.', render: (s) => s.semester },
+    { key: 'section', label: 'Section', render: (s) => `${s.semester}${s.section ?? ''}` },
+    { key: 'batch', label: 'Batch', render: (s) => s.batch?.code ?? '–' },
   ];
 
   const activeCols = [
     { key: 'student', label: 'Student', render: (a) => `${a.student?.user?.name} (${a.student?.regNo})` },
     { key: 'faculty', label: 'Supervisor', render: (a) => a.faculty?.name },
-    { key: 'type', label: 'Type', render: (a) => <Badge tone={a.type === 'primary' ? 'brand' : 'slate'}>{a.type}</Badge> },
     { key: 'since', label: 'Since', render: (a) => new Date(a.effectiveFrom ?? a.createdAt).toLocaleDateString() },
     ...(canManage
       ? [
@@ -136,7 +137,7 @@ export default function AssignmentsPage() {
         title="Supervisor assignments"
         subtitle={
           canManage
-            ? 'Students appear here once the Internship Incharge approves their internship registration. Pick them, choose a Faculty Supervisor, and assign.'
+            ? 'Students appear here once the Internship Incharge approves their internship agreement. Pick them, choose a Faculty Supervisor, and assign.'
             : 'Who supervises whom. Only the Internship Incharge and Program Incharge can change this.'
         }
         chip={unassigned.data ? `${unassigned.data.total} ready for a supervisor` : null}
@@ -147,14 +148,15 @@ export default function AssignmentsPage() {
       <div className="mt-4 grid gap-6 xl:grid-cols-2">
         <section className="space-y-3">
           <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">Approved, ready for a supervisor</h2>
-          <DataTable columns={unassignedCols} rows={unassigned.data?.items ?? []} empty="Nobody is waiting. Students show up here after the Internship Incharge approves their registration form." />
+          <StudentFilters value={filters} onChange={setFilters} />
+          <DataTable
+            columns={unassignedCols}
+            rows={unassigned.data?.items ?? []}
+            empty={hasActiveFilters(filters) ? 'No students match these filters.' : 'Nobody is waiting. Students show up here after the Internship Incharge approves their internship agreement.'}
+          />
           {canManage && (
-            <Card className="grid gap-4 p-4 sm:grid-cols-3 sm:items-end">
-              <FacultySelect label="Supervisor" faculty={facultyList} value={facultyId} onChange={setFacultyId} />
-              <Select label="Type" value={type} onChange={(e) => setType(e.target.value)}>
-                <option value="primary">Primary</option>
-                <option value="co">Co-supervisor</option>
-              </Select>
+            <Card className="grid gap-4 p-4 sm:grid-cols-2 sm:items-end">
+              <FacultySelect label="Faculty Supervisor" faculty={facultyList} value={facultyId} onChange={setFacultyId} />
               <Button onClick={assign} loading={busy} disabled={!facultyId || picked.size === 0}>
                 <UserCheck className="h-4 w-4" /> Assign {picked.size || ''}
               </Button>

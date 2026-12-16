@@ -111,7 +111,7 @@ describe('Programs tab', () => {
 describe('Review queue', () => {
   const item = {
     _id: 'sub1',
-    docType: 'intake',
+    docType: 'agreement',
     status: 'submitted',
     awaiting: 'faculty',
     submittedAt: '2026-12-01',
@@ -132,8 +132,8 @@ describe('Review queue', () => {
     await userEvent.click(screen.getByRole('button', { name: /Approve/ }));
     expect(post).toHaveBeenCalledWith('/submissions/sub1/review', { decision: 'approve' });
   });
-  test('the Incharge reads the registration details and sees the signed form inside the page', async () => {
-    const withFile = { ...item, awaiting: 'incharge', file: { key: 'k1', originalName: 'registration.pdf', mimeType: 'application/pdf' } };
+  test('the Incharge reads the agreement as fields and sees the signed copy inside the page', async () => {
+    const withFile = { ...item, awaiting: 'incharge', file: { key: 'k1', originalName: 'agreement.pdf', mimeType: 'application/pdf' } };
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     const get = vi.spyOn(api, 'get').mockImplementation(async (path) => {
@@ -141,22 +141,50 @@ describe('Review queue', () => {
       return { data: { items: [withFile], total: 1 } };
     });
     renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
-    expect(await screen.findByText('Internship registration form: Acme')).toBeInTheDocument();
+    expect(await screen.findByText('Internship agreement: Acme')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Review/ }));
-    expect(screen.getByText('Registration details filled in by the student')).toBeInTheDocument();
+    expect(screen.getByText('Internship agreement details')).toBeInTheDocument();
+    // Each detail is its own labelled field.
+    expect(screen.getByText('Job title')).toBeInTheDocument();
     expect(screen.getByText('Backend Intern')).toBeInTheDocument();
-    const preview = await screen.findByTitle('Signed registration form preview');
+    const preview = await screen.findByTitle('Signed agreement (optional attachment) preview');
     expect(preview).toHaveAttribute('src', 'blob:preview');
     expect(get).toHaveBeenCalledWith('/submissions/sub1/file', { responseType: 'blob' });
     expect(screen.getByRole('button', { name: /Download/ })).toBeInTheDocument();
   });
 
-  test('a registration form without a file says so, and the reviewer can still decide', async () => {
+  test('an agreement without a signed copy is decided from its fields', async () => {
     mockGet({ '/submissions': { items: [{ ...item, awaiting: 'incharge' }], total: 1 } });
     renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
     await userEvent.click(await screen.findByRole('button', { name: /Review/ }));
-    expect(screen.getByText(/did not attach a signed registration form/)).toBeInTheDocument();
+    expect(screen.getByText(/No signed copy attached/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Approve/ })).toBeEnabled();
+  });
+
+  test('an older agreement that is only a file says so', async () => {
+    const old = { ...item, form: undefined, awaiting: 'incharge', file: { key: 'k2', originalName: 'agreement.pdf', mimeType: 'application/pdf' } };
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    vi.spyOn(api, 'get').mockImplementation(async (path) => (path.endsWith('/file') ? { data: new Blob(['%PDF']) } : { data: { items: [old], total: 1 } }));
+    renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
+    await userEvent.click(await screen.findByRole('button', { name: /Review/ }));
+    expect(screen.getByText(/sent before agreements became a form/)).toBeInTheDocument();
+  });
+
+  test('search, filters and sort are sent to the server together; Clear filters resets them', async () => {
+    const get = mockGet({
+      '/students/facets': { programs: [{ _id: 'p1', code: 'BCS', name: 'BS CS' }], sections: ['5A', '7A'], batches: [{ value: 'FA24', label: 'Fall 2024' }], sessions: [{ value: 'FA', label: 'Fall' }] },
+      '/submissions': { items: [item], total: 1 },
+    });
+    renderWithAuth(<ReviewQueuePage />, { auth: staff('internship_incharge', ['documents:review']) });
+    await screen.findByRole('option', { name: 'BCS' });
+    await userEvent.selectOptions(screen.getByLabelText('Program'), 'p1');
+    await userEvent.selectOptions(screen.getByLabelText('Batch'), 'FA24');
+    await userEvent.selectOptions(screen.getByLabelText('Sort by'), 'regNo');
+    await userEvent.click(screen.getByRole('button', { name: 'Ascending order' }));
+    const last = () => get.mock.calls.filter(([p]) => p === '/submissions').at(-1)[1].params;
+    expect(last()).toEqual({ awaiting: 'me', limit: 100, program: 'p1', batch: 'FA24', sort: 'regNo', order: 'desc' });
+    await userEvent.click(screen.getByRole('button', { name: /Clear filters/ }));
+    expect(last()).toEqual({ awaiting: 'me', limit: 100 });
   });
 });
 
@@ -172,9 +200,11 @@ describe('Supervisor assignments', () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: {} });
     renderWithAuth(<AssignmentsPage />, { auth: staff('program_incharge', ['assignments:read', 'assignments:manage']) });
     await userEvent.click(await screen.findByLabelText('Select FA22-BCS-003'));
-    await userEvent.selectOptions(screen.getByLabelText('Supervisor'), 'fp1');
+    // Only a primary supervisor: there is no co-supervisor choice any more.
+    expect(screen.queryByText('Co-supervisor')).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Faculty Supervisor'), 'fp1');
     await userEvent.click(screen.getByRole('button', { name: /Assign 1/ }));
-    expect(post).toHaveBeenCalledWith('/assignments', { facultyId: 'fp1', studentIds: ['st3'], type: 'primary' });
+    expect(post).toHaveBeenCalledWith('/assignments', { facultyId: 'fp1', studentIds: ['st3'] });
   });
 
   test('the HOD only reads: no checkboxes, no assign button', async () => {

@@ -40,7 +40,7 @@ function AccentPicker() {
 // The frame around every logged-in page:
 // row 1 = logo, welcome line, colour dots; row 2 = pill menu built from the user's permissions.
 export default function AppShell() {
-  const { user, logout, can } = useAuth();
+  const { user, me, logout, can } = useAuth();
 
   return (
     <div className="min-h-screen bg-ink-950 px-3 py-4 sm:px-5">
@@ -56,7 +56,7 @@ export default function AppShell() {
         </div>
         <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
           <nav aria-label="Main" className="flex flex-1 flex-wrap items-center gap-1.5">
-            {visibleNavItems(can).map(({ path, label, icon: Icon, tone }) => (
+            {visibleNavItems(can, me).map(({ path, label, icon: Icon, tone }) => (
               <NavLink
                 key={path}
                 to={path}

@@ -26,7 +26,12 @@ async function listOpportunities(user, canManage, q = {}) {
   if (canManage) {
     filter = q.includeClosed ? {} : open;
   } else {
-    const profile = await StudentProfile.findOne({ user: user._id }).select('program');
+    const profile = await StudentProfile.findOne({ user: user._id }).select('program internshipStatus');
+    // A student who is already doing an internship no longer sees the opportunities board.
+    // (Nothing is deleted: the board, and staff access to it, stay as they are.)
+    if (profile?.internshipStatus === 'interning') {
+      throw ApiError.forbidden('Opportunities are hidden while you are doing an internship.', 'INTERNING');
+    }
     const programs = [{ programs: { $size: 0 } }];
     if (profile) programs.push({ programs: profile.program });
     filter = { $and: [open, { $or: programs }] };

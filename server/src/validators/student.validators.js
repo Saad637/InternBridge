@@ -9,13 +9,40 @@ const pagination = {
   limit: z.coerce.number().int().min(1).max(100).default(20),
 };
 
-const listStudentsQuery = z.object({
+// Search, filter and sort options shared by every list of students (and of their documents).
+// batch:   "FA24", "SP20"... (the start of the registration number)
+// session: "FA", "SP" or "SU" (Fall, Spring, Summer of any year)
+// section: "A", or semester + section like "5A"
+const STUDENT_SORTS = ['regNo', 'batch', 'program', 'section', 'name'];
+const studentListOptions = {
   program: objectId.optional(),
+  search: z.string().trim().max(60).optional(),
+  section: z
+    .string()
+    .trim()
+    .regex(/^\d{0,2}[A-Za-z]{1,3}$/, 'Section must look like A or 5A.')
+    .optional(),
+  batch: z
+    .string()
+    .trim()
+    .regex(/^(FA|SP|SU)\d{2}$/i, 'Batch must look like FA24 or SP20.')
+    .transform((v) => v.toUpperCase())
+    .optional(),
+  session: z
+    .string()
+    .trim()
+    .transform((v) => v.toUpperCase())
+    .pipe(z.enum(['FA', 'SP', 'SU']))
+    .optional(),
+  sort: z.enum(STUDENT_SORTS).optional(),
+  order: z.enum(['asc', 'desc']).default('asc'),
+};
+
+const listStudentsQuery = z.object({
+  ...studentListOptions,
   department: objectId.optional(),
   semester: z.coerce.number().int().min(1).max(12).optional(),
-  section: z.string().trim().max(5).optional(),
   internshipStatus: z.enum(INTERNSHIP_STATUSES).optional(),
-  search: z.string().trim().max(60).optional(),
   ...pagination,
 });
 
@@ -47,4 +74,4 @@ const ownProfileSchema = z
   .strict()
   .refine((d) => Object.keys(d).length > 0, { message: 'Send at least one field.' });
 
-module.exports = { studentParams, facultyParams, listStudentsQuery, listFacultyQuery, academicUpdateSchema, ownProfileSchema };
+module.exports = { studentListOptions, STUDENT_SORTS, studentParams, facultyParams, listStudentsQuery, listFacultyQuery, academicUpdateSchema, ownProfileSchema };

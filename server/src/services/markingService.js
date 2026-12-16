@@ -67,7 +67,7 @@ async function saveDraft(student, user, permissions, { marks, remarks }, req) {
   }
   if (marks > max) throw ApiError.badRequest(`Marks must be between 0 and ${max}.`);
   if (student.internshipStatus !== 'interning') {
-    throw ApiError.conflict('This student has no approved internship yet (the intake form must be approved first).');
+    throw ApiError.conflict('This student has no approved internship yet (the internship agreement must be approved first).');
   }
 
   let evaluation = await Evaluation.findOne({ student: student._id, evaluatorRole: slot });
