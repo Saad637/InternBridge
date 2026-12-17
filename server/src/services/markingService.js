@@ -129,7 +129,11 @@ async function correct(evaluation, { marks, reason }, req) {
 async function release(student, req) {
   const result = await recompute(student._id);
   if (!result.complete) throw ApiError.conflict('Not every evaluator has finalized marks yet.');
-  if (result.released) return result;
+  if (result.released) {
+    // Released earlier (for example before the "completed" status existed): make sure it shows.
+    await StudentProfile.updateOne({ _id: student._id }, { internshipStatus: 'completed' });
+    return result;
+  }
   result.released = true;
   result.releasedAt = new Date();
   result.releasedBy = req.user._id;

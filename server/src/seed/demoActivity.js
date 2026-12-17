@@ -8,6 +8,7 @@ const env = require('../config/env');
 const { StudentProfile, Submission, Evaluation, Result, SupervisorAssignment } = require('../models');
 const { getActivePolicy, requiredSlots, recompute } = require('../services/markingService');
 const { EVALUATORS } = require('../constants/marking');
+const { markReleasedStudentsCompleted } = require('../config/migrations');
 
 const DAY = 24 * 60 * 60 * 1000;
 const ago = (days) => new Date(Date.now() - days * DAY);
@@ -184,6 +185,10 @@ async function seedDemoActivity(students, staff) {
     const touched = (await Submission.exists({ student: student._id })) || (await Evaluation.exists({ student: student._id }));
     if (!touched) await story.run(student);
   }
+
+  // Students whose marks are released have completed their internship (same rule as releasing
+  // marks on the Marks page), so their documents are locked straight after seeding.
+  await markReleasedStudentsCompleted();
 }
 
 module.exports = { seedDemoActivity, registrationPdf };

@@ -40,7 +40,9 @@ test('demo activity gives the dashboards something to show, and only once', asyn
   const first = await Submission.countDocuments();
   await seedDemoData();
   expect(await Submission.countDocuments()).toBe(first); // second run adds nothing
-  expect(await StudentProfile.countDocuments({ internshipStatus: 'interning' })).toBe(7);
+  expect(await StudentProfile.countDocuments({ internshipStatus: 'interning' })).toBe(4);
+  // The three students whose marks are released have completed their internship.
+  expect(await StudentProfile.countDocuments({ internshipStatus: 'completed' })).toBe(3);
   expect(await Result.countDocuments({ complete: true })).toBe(4);
   expect(await Result.countDocuments({ released: true })).toBe(3);
   expect(await Submission.countDocuments({ status: 'submitted' })).toBe(4);
