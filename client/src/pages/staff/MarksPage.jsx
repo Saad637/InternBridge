@@ -135,7 +135,10 @@ function StudentMarks({ student, onChanged }) {
 
   if (loading && !data) return <Spinner />;
   if (error) return <Alert tone="error">{error}</Alert>;
-  const { policy, required, evaluations, total, complete, released } = data;
+  const { policy, required, evaluations, total, complete, released, documents } = data;
+  // Release needs all six required documents approved (the server checks this too).
+  const docsMissing = documents?.missingLabels ?? [];
+  const docsReady = docsMissing.length === 0;
   const mine = evaluations.find((e) => e.evaluatorRole === slot);
   const myMax = slot ? policy[EVALUATORS[slot].maxField] : 0;
 
@@ -184,6 +187,11 @@ function StudentMarks({ student, onChanged }) {
       {canAward && slot && myMax > 0 && <MyMarks key={mine?._id ?? 'new'} studentId={student._id} slot={slot} max={myMax} evaluation={mine} onChanged={refresh} />}
       {canAward && slot && myMax === 0 && <Alert tone="info">The current marking policy gives your role no marks.</Alert>}
 
+      {can('marks:release') && complete && !released && !docsReady && (
+        <Alert tone="warning">
+          All six required documents must be submitted and approved before the internship can be released ({documents.approved.length}/{documents.total} approved). Still missing or not approved: {docsMissing.join(', ')}.
+        </Alert>
+      )}
       {siteLink && <CopyLinkBox url={siteLink} />}
       <div className="flex flex-wrap gap-2">
         {can('sitelinks:manage') && (
@@ -192,7 +200,7 @@ function StudentMarks({ student, onChanged }) {
           </Button>
         )}
         {can('marks:release') && complete && !released && (
-          <Button onClick={() => act(`/students/${student._id}/marks/release`, () => 'Marks released. The internship is now marked as completed, and the student can see the marks.')}>
+          <Button disabled={!docsReady} onClick={() => act(`/students/${student._id}/marks/release`, () => 'Marks released. The internship is now marked as completed, and the student can see the marks.')}>
             <Send className="h-4 w-4" /> Release to student
           </Button>
         )}

@@ -10,6 +10,7 @@ const { MarkingPolicy, Evaluation, Result, StudentProfile } = require('../models
 const { EVALUATORS, evaluatorSlotFor, policyMaxima } = require('../constants/marking');
 const { withinScope } = require('./scopeService');
 const { logAudit, AUDIT_ACTIONS } = require('./auditService');
+const { studentDocumentProgress } = require('./documentProgress');
 
 const DEFAULT_POLICY = { mode: 'shared', ...policyMaxima('shared', 10) };
 
@@ -129,6 +130,16 @@ async function correct(evaluation, { marks, reason }, req) {
 async function release(student, req) {
   const result = await recompute(student._id);
   if (!result.complete) throw ApiError.conflict('Not every evaluator has finalized marks yet.');
+  if (!result.released) {
+    // A student is released only when all six required documents are approved in the database.
+    const docs = await studentDocumentProgress(student._id);
+    if (docs.missing.length) {
+      throw ApiError.conflict(
+        `All six required documents must be submitted and approved before the internship can be released. Still missing or not approved: ${docs.missingLabels.join(', ')}.`,
+        'DOCUMENTS_NOT_APPROVED',
+      );
+    }
+  }
   if (result.released) {
     // Released earlier (for example before the "completed" status existed): make sure it shows.
     await StudentProfile.updateOne({ _id: student._id }, { internshipStatus: 'completed' });
@@ -172,6 +183,7 @@ async function marksForStudent(student, user) {
     total: result.total,
     complete: result.complete,
     released: result.released,
+    documents: await studentDocumentProgress(student._id),
     evaluations: visible,
   };
 }

@@ -9,7 +9,7 @@ import Badge from '../../components/ui/Badge.jsx';
 import Alert from '../../components/ui/Alert.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import CompletenessBar from '../../components/CompletenessBar.jsx';
-import { DOCUMENTS, STATUS, approvedInternship, remainingDocuments } from '../../config/documents.js';
+import { DOCUMENTS, STATUS, approvedDocuments, approvedInternship, remainingDocuments } from '../../config/documents.js';
 import { statusInfo } from '../../config/internshipStatus.js';
 import InternshipStageCard from '../../components/InternshipStageCard.jsx';
 
@@ -152,8 +152,7 @@ function RemainingDocuments({ submissions }) {
 function InterningPanel({ active, completed, intake, submissions, deadlines }) {
   const form = intake?.status === 'approved' ? intake.form : null;
   const weekly = submissions.filter((s) => s.docType === 'weekly_log');
-  const approvedTypes = new Set(submissions.filter((s) => s.status === 'approved').map((s) => s.docType));
-  const docsDone = DOCUMENTS.filter((d) => approvedTypes.has(d.type)).length;
+  const docsDone = approvedDocuments(submissions).length; // counts an approved legacy registration form as the agreement
   const upcoming = (deadlines ?? []).filter((d) => !d.locked).slice(0, 3);
   return (
     <Panel active={active} icon={Briefcase} eyebrow="Panel 2" title="Doing an internship" inactiveNote={completed ? 'Completed' : 'Opens when the Internship Incharge approves your internship agreement'}>

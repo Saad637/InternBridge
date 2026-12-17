@@ -184,6 +184,10 @@ describe('End to end with Step 5', () => {
     const token = tokenOf(await as('faculty').post(linksUrl(w.csStudent1)));
     await site.post(token, { marks: 34 });
     await site.post(token, {}, '/finalize');
+    // The other four required documents (the intake and final report are approved in beforeEach).
+    for (const [docType, weekNo] of [['proposal', null], ['weekly_log', 1], ['reflective_summary', null], ['internship_certificate', null]]) {
+      await Submission.create({ student: w.csStudent1._id, docType, weekNo, status: 'approved' });
+    }
 
     const rel = await as('incharge').post(`/api/v1/students/${w.csStudent1._id}/marks/release`);
     expect(rel.status).toBe(200);

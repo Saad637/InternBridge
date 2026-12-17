@@ -6,6 +6,7 @@ const { buildScopeWorld } = require('../helpers/scopeWorld');
 const { StudentProfile, Evaluation, Committee, AuditLog } = require('../../src/models');
 const { ROLES } = require('../../src/constants/roles');
 const markingService = require('../../src/services/markingService');
+const { approveDocuments } = require('../helpers/documents');
 
 const app = createApp();
 let w; // tests/helpers/scopeWorld.js: faculty is assigned to csStudent1; committee covers BCS
@@ -146,6 +147,7 @@ describe('Finalize, release and corrections', () => {
   });
 
   test('full flow: total out of 100, release, then the student sees it', async () => {
+    await approveDocuments(w.csStudent1._id); // release also needs all six documents approved
     await giveFinal('committee', w.csStudent1, 8);
     await giveFinal('incharge', w.csStudent1, 9);
     await giveFinal('faculty', w.csStudent1, 35);
@@ -167,6 +169,7 @@ describe('Finalize, release and corrections', () => {
 
   test('committee_only policy: complete without Incharge marks', async () => {
     await as('incharge').put('/api/v1/marking-policy', { mode: 'committee_only' });
+    await approveDocuments(w.csStudent1._id);
     await giveFinal('committee', w.csStudent1, 18);
     await giveFinal('faculty', w.csStudent1, 35);
     await siteMarks(w.csStudent1, 30);

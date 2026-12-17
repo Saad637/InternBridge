@@ -65,13 +65,31 @@ export function waitingFor(submission) {
   return STAGE_LABELS[submission.awaiting] ?? 'Faculty Supervisor';
 }
 
+// The required documents (types from DOCUMENTS) that are approved, using the same rule as the server's
+// release check: only "approved" counts; an approved retired registration form ("intake") counts as the
+// agreement (older and demo students have their agreement stored that way); weekly logs count when at
+// least one was handed in and every one is approved.
+export function approvedDocuments(submissions = []) {
+  const approvedOf = (type) => submissions.some((s) => s.docType === type && s.status === 'approved');
+  return DOCUMENTS.filter((doc) => {
+    if (doc.type === 'agreement') return approvedOf('agreement') || approvedOf('intake');
+    if (doc.weekly) {
+      const logs = submissions.filter((s) => s.docType === doc.type);
+      return logs.length > 0 && logs.every((s) => s.status === 'approved');
+    }
+    return approvedOf(doc.type);
+  }).map((doc) => doc.type);
+}
+
 // What is still left before every document is approved, for the student's dashboard.
 // One row per document that is not approved yet: { type, label, status, note }.
 // Weekly logs count as done when at least one was handed in and every log handed in is approved.
 export function remainingDocuments(submissions = []) {
   const latest = (type) => submissions.find((s) => s.docType === type) ?? (type === 'agreement' ? submissions.find((s) => s.docType === 'intake' && s.status === 'approved') : undefined);
   const rows = [];
+  const done = approvedDocuments(submissions);
   for (const doc of DOCUMENTS) {
+    if (done.includes(doc.type)) continue;
     if (doc.weekly) {
       const logs = submissions.filter((s) => s.docType === doc.type);
       const open = logs.filter((s) => s.status !== 'approved');

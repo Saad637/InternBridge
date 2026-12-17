@@ -10,6 +10,7 @@ const { Deadline, StudentProfile, Evaluation, Result, Submission } = require('..
 const { ROLES } = require('../../src/constants/roles');
 const markingService = require('../../src/services/markingService');
 const { runStartupMigrations, OLD_DEADLINE_INDEX } = require('../../src/config/migrations');
+const { approveDocuments } = require('../helpers/documents');
 
 const app = createApp();
 let w;
@@ -156,6 +157,7 @@ describe('Internship completion', () => {
   });
 
   test('releasing the marks marks the internship completed in the database and every list', async () => {
+    await approveDocuments(w.csStudent1._id);
     await completeMarks(w.csStudent1);
     expect((await as('incharge').post(`/api/v1/students/${w.csStudent1._id}/marks/release`)).status).toBe(200);
 
@@ -173,10 +175,10 @@ describe('Internship completion', () => {
   });
 
   test('history is kept: documents, marks and the supervisor assignment stay', async () => {
-    await Submission.create({ student: w.csStudent1._id, docType: 'agreement', status: 'approved', form: { companyName: 'Acme' } });
+    await approveDocuments(w.csStudent1._id);
     await completeMarks(w.csStudent1);
-    await as('incharge').post(`/api/v1/students/${w.csStudent1._id}/marks/release`);
-    expect(await Submission.countDocuments({ student: w.csStudent1._id })).toBe(1);
+    expect((await as('incharge').post(`/api/v1/students/${w.csStudent1._id}/marks/release`)).status).toBe(200);
+    expect(await Submission.countDocuments({ student: w.csStudent1._id })).toBe(6);
     expect(await Evaluation.countDocuments({ student: w.csStudent1._id })).toBe(4);
     expect((await as('incharge').get(`/api/v1/students/${w.csStudent1._id}/assignments`)).body.assignments.length).toBe(1);
   });
@@ -225,6 +227,7 @@ describe('Student marks', () => {
   });
 
   test('hidden until released, even when every evaluator has finalized', async () => {
+    await approveDocuments(w.csStudent1._id);
     await completeMarks(w.csStudent1);
     const before = await as('student').get(`/api/v1/students/${w.csStudent1._id}/evaluations`);
     expect(before.body).toEqual({ released: false, message: 'Your marks have not been released yet.' });
@@ -237,8 +240,9 @@ describe('Student marks', () => {
   });
 
   test("a student cannot read another student's marks or change their own", async () => {
+    await approveDocuments(w.csStudent1._id);
     await completeMarks(w.csStudent1);
-    await as('incharge').post(`/api/v1/students/${w.csStudent1._id}/marks/release`);
+    expect((await as('incharge').post(`/api/v1/students/${w.csStudent1._id}/marks/release`)).status).toBe(200);
     expect((await as('student2').get(`/api/v1/students/${w.csStudent1._id}/evaluations`)).status).toBe(404);
     expect((await as('student').post(`/api/v1/students/${w.csStudent1._id}/evaluations`, { marks: 40 })).status).toBe(403);
     expect((await as('student').post(`/api/v1/students/${w.csStudent1._id}/marks/release`)).status).toBe(403);
