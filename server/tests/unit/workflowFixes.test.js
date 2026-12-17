@@ -18,9 +18,13 @@ describe('registration number, email and program', () => {
 });
 
 describe('phone and CNIC', () => {
-  test('phone numbers are normalised to 03XX-XXXXXXX', () => {
-    expect(ownProfileSchema.parse({ phone: '+92 300 1234567' }).phone).toBe('0300-1234567');
+  test('phone numbers are international (E.164) and saved as +<digits>', () => {
+    expect(ownProfileSchema.parse({ phone: '+92 300 1234567' }).phone).toBe('+923001234567');
+    expect(ownProfileSchema.parse({ phone: '0300-1234567' }).phone).toBe('+923001234567');
+    expect(ownProfileSchema.parse({ phone: '+44 20 7946 0958' }).phone).toBe('+442079460958');
+    expect(ownProfileSchema.parse({ phone: '001 (202) 555-0100' }).phone).toBe('+12025550100');
     expect(ownProfileSchema.safeParse({ phone: '0300-123456' }).success).toBe(false);
+    expect(ownProfileSchema.safeParse({ phone: '2025550100' }).success).toBe(false);
   });
   test('CNIC needs both dashes', () => {
     expect(ownProfileSchema.safeParse({ cnic: '35202-1234567-1' }).success).toBe(true);

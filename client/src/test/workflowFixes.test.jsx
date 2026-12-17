@@ -65,9 +65,9 @@ describe('Login token is kept per browser tab', () => {
 });
 
 describe('Phone and CNIC', () => {
-  test('Pakistani mobile numbers are accepted in the usual ways; others are refused', () => {
-    for (const ok of ['0300-1234567', '03001234567', '+92 300 1234567', '00923001234567', '']) expect(phoneError(ok)).toBe('');
-    for (const bad of ['0300-123456', '1234567', '+1 555 123 4567', '0400-1234567']) expect(phoneError(bad)).toMatch(/Pakistani mobile number/);
+  test('international numbers with a country code are accepted; local Pakistani mobiles too', () => {
+    for (const ok of ['+92 300 1234567', '+44 20 7946 0958', '+1 (202) 555-0100', '0092 300 1234567', '0300-1234567', '']) expect(phoneError(ok)).toBe('');
+    for (const bad of ['1234567', '300 1234567', '+0 300 1234567', '+92 300', '+12345678901234567']) expect(phoneError(bad)).toMatch(/international format/);
   });
 
   test('CNIC must be XXXXX-XXXXXXX-X and dashes are added while typing', () => {
@@ -86,7 +86,7 @@ describe('Phone and CNIC', () => {
     expect(screen.getByLabelText('CNIC')).toHaveValue('35202-12345');
     expect(screen.getByText(/CNIC must be 13 digits/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Phone number'), '0300-12');
-    expect(screen.getByText(/Enter a Pakistani mobile number/)).toBeInTheDocument();
+    expect(screen.getByText(/international format with the country code/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save details' })).toBeDisabled();
     expect(patch).not.toHaveBeenCalled();
   });
@@ -249,5 +249,58 @@ describe('Automatic updates', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Student dashboard: remaining documents and completed internship', () => {
+  const dashAuth = (status) => {
+    const a = fakeAuth({ user: studentUser, permissions: ['documents:upload_own', 'marks:read_own'] });
+    a.me = { ...a.me, profile: { regNo: 'FA24-BCS-001', program: { code: 'BCS' }, internshipStatus: status, skills: [] }, completeness: { percent: 100, items: [] }, supervisor: { name: 'Dr X' } };
+    return a;
+  };
+  const approved = (docType, extra = {}) => ({ _id: docType + (extra.weekNo ?? ''), docType, status: 'approved', ...extra });
+
+  test('lists every document that is still missing or waiting for approval', async () => {
+    const subs = [
+      approved('agreement', { form: { companyName: 'Acme', jobTitle: 'Intern', startDate: '2026-11-01', endDate: '2027-01-01', siteSupervisorName: 'S' } }),
+      approved('proposal'),
+      approved('weekly_log', { weekNo: 1 }),
+      { _id: 'w2', docType: 'weekly_log', weekNo: 2, status: 'submitted', awaiting: 'faculty' },
+      approved('final_report'),
+      { _id: 'rs', docType: 'reflective_summary', status: 'submitted', awaiting: 'faculty' },
+    ];
+    mockGet({ '/me/deadlines': { deadlines: [] }, '/submissions': { items: subs } });
+    const { default: StudentDashboard } = await import('../pages/student/StudentDashboard.jsx');
+    renderWithAuth(<StudentDashboard />, { auth: dashAuth('interning') });
+    const list = await screen.findByRole('list', { name: 'Documents still remaining' });
+    expect(list).toHaveTextContent('Weekly logs');
+    expect(list).toHaveTextContent('Week 2 waiting for approval');
+    expect(list).toHaveTextContent('Reflective summary');
+    expect(list).toHaveTextContent('Waiting for approval by the Faculty Supervisor');
+    expect(list).toHaveTextContent('Internship certificate');
+    expect(list).toHaveTextContent('Not submitted yet');
+    expect(list).not.toHaveTextContent('Final report');
+    expect(screen.getByText('Still remaining (3)')).toBeInTheDocument();
+  });
+
+  test('a completed internship closes the "Doing an internship" panel', async () => {
+    mockGet({ '/me/deadlines': { deadlines: [] }, '/submissions': { items: [approved('agreement')] } });
+    const { default: StudentDashboard } = await import('../pages/student/StudentDashboard.jsx');
+    renderWithAuth(<StudentDashboard />, { auth: dashAuth('completed') });
+    expect(await screen.findByText(/This part is closed/)).toBeInTheDocument();
+    expect(screen.queryByText('You are here')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Documents still remaining' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Open my documents')).not.toBeInTheDocument();
+  });
+
+  test('a completed student\'s documents page is view only', async () => {
+    mockGet({ '/me/deadlines': { deadlines: [] }, '/submissions': { items: [{ _id: 'p', docType: 'proposal', status: 'draft' }] } });
+    const { default: DocumentsPage } = await import('../pages/student/DocumentsPage.jsx');
+    renderWithAuth(<DocumentsPage />, { auth: dashAuth('completed') });
+    expect(await screen.findByText(/Documents can no longer be submitted or changed/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add week/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Internship proposal/ }));
+    expect(screen.getByText('Your internship is completed, so this document is view only.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Submit/ })).not.toBeInTheDocument();
   });
 });

@@ -64,3 +64,37 @@ export function waitingFor(submission) {
   if (!submission || submission.status !== 'submitted') return null;
   return STAGE_LABELS[submission.awaiting] ?? 'Faculty Supervisor';
 }
+
+// What is still left before every document is approved, for the student's dashboard.
+// One row per document that is not approved yet: { type, label, status, note }.
+// Weekly logs count as done when at least one was handed in and every log handed in is approved.
+export function remainingDocuments(submissions = []) {
+  const latest = (type) => submissions.find((s) => s.docType === type) ?? (type === 'agreement' ? submissions.find((s) => s.docType === 'intake' && s.status === 'approved') : undefined);
+  const rows = [];
+  for (const doc of DOCUMENTS) {
+    if (doc.weekly) {
+      const logs = submissions.filter((s) => s.docType === doc.type);
+      const open = logs.filter((s) => s.status !== 'approved');
+      if (logs.length === 0) rows.push({ type: doc.type, label: 'Weekly logs', status: 'none', note: 'None handed in yet' });
+      else if (open.length) {
+        const weeks = open.map((s) => s.weekNo).sort((a, b) => a - b);
+        const waiting = open.every((s) => s.status === 'submitted');
+        rows.push({ type: doc.type, label: 'Weekly logs', status: waiting ? 'submitted' : 'draft', note: `Week ${weeks.join(', ')} ${waiting ? 'waiting for approval' : 'still to submit or fix'}` });
+      }
+      continue;
+    }
+    const s = latest(doc.type);
+    if (s?.status === 'approved') continue;
+    const status = s?.status ?? 'none';
+    const who = waitingFor(s);
+    const note = {
+      none: 'Not submitted yet',
+      draft: 'Saved as a draft, not submitted',
+      submitted: `Waiting for approval by the ${who ?? 'reviewer'}`,
+      changes_requested: 'Changes requested: fix and submit again',
+      rejected: 'Rejected: fix and submit again',
+    }[status] ?? STATUS[status]?.label;
+    rows.push({ type: doc.type, label: doc.label, status, note });
+  }
+  return rows;
+}

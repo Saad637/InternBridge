@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, Briefcase, Building2, CalendarClock, ExternalLink, Lock, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Briefcase, Building2, CalendarClock, CheckCircle2, ExternalLink, Lock, Search, Sparkles } from 'lucide-react';
 import { api } from '../../api/client.js';
 import { useRefreshTick } from '../../hooks/useFetch.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -9,7 +9,7 @@ import Badge from '../../components/ui/Badge.jsx';
 import Alert from '../../components/ui/Alert.jsx';
 import PageHeader from '../../components/PageHeader.jsx';
 import CompletenessBar from '../../components/CompletenessBar.jsx';
-import { DOCUMENTS, STATUS, approvedInternship } from '../../config/documents.js';
+import { DOCUMENTS, STATUS, approvedInternship, remainingDocuments } from '../../config/documents.js';
 import { statusInfo } from '../../config/internshipStatus.js';
 import InternshipStageCard from '../../components/InternshipStageCard.jsx';
 
@@ -120,14 +120,43 @@ function SeekingPanel({ active, completeness, opportunities, intake }) {
   );
 }
 
-function InterningPanel({ active, intake, submissions, deadlines }) {
+// Documents not approved yet, with what each is waiting for.
+function RemainingDocuments({ submissions }) {
+  const rows = remainingDocuments(submissions);
+  if (rows.length === 0)
+    return (
+      <p className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
+        <CheckCircle2 className="h-4 w-4" /> All documents are approved.
+      </p>
+    );
+  return (
+    <div>
+      <h3 className="mb-2 text-sm font-semibold text-slate-100">
+        Still remaining ({rows.length})
+      </h3>
+      <ul className="space-y-1.5 text-sm" aria-label="Documents still remaining">
+        {rows.map((r) => (
+          <li key={r.type} className="flex items-center justify-between gap-3 rounded-xl border border-line/60 px-3 py-2">
+            <span>
+              <span className="text-white">{r.label}</span>
+              <span className="block text-xs text-muted">{r.note}</span>
+            </span>
+            <Badge tone={STATUS[r.status]?.tone ?? 'slate'}>{STATUS[r.status]?.label ?? r.status}</Badge>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function InterningPanel({ active, completed, intake, submissions, deadlines }) {
   const form = intake?.status === 'approved' ? intake.form : null;
   const weekly = submissions.filter((s) => s.docType === 'weekly_log');
   const approvedTypes = new Set(submissions.filter((s) => s.status === 'approved').map((s) => s.docType));
   const docsDone = DOCUMENTS.filter((d) => approvedTypes.has(d.type)).length;
   const upcoming = (deadlines ?? []).filter((d) => !d.locked).slice(0, 3);
   return (
-    <Panel active={active} icon={Briefcase} eyebrow="Panel 2" title="Doing an internship" inactiveNote="Opens when the Internship Incharge approves your internship agreement">
+    <Panel active={active} icon={Briefcase} eyebrow="Panel 2" title="Doing an internship" inactiveNote={completed ? 'Completed' : 'Opens when the Internship Incharge approves your internship agreement'}>
       {form ? (
         <div className="flex items-center gap-3 rounded-xl bg-ink-800 px-4 py-3">
           <Building2 className="h-5 w-5 text-accent" />
@@ -157,6 +186,14 @@ function InterningPanel({ active, intake, submissions, deadlines }) {
           </p>
         </div>
       </div>
+      {completed ? (
+        <p className="flex items-center gap-2 rounded-xl border border-sky-400/40 bg-sky-500/10 px-3 py-2 text-sm text-sky-200">
+          <Lock className="h-4 w-4" /> Your internship is completed. This part is closed: your documents are kept and can be viewed, but no longer submitted or changed.
+        </p>
+      ) : (
+        <RemainingDocuments submissions={submissions} />
+      )}
+      {!completed && (
       <div>
         <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-100">
           <CalendarClock className="h-4 w-4 text-accent" /> Next deadlines
@@ -177,8 +214,9 @@ function InterningPanel({ active, intake, submissions, deadlines }) {
           </ul>
         )}
       </div>
-      <Link to="/documents" className="inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
-        Open my documents <ArrowRight className="h-4 w-4" />
+      )}
+      <Link to={completed ? '/my-marks' : '/documents'} className="inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
+        {completed ? 'View my marks' : 'Open my documents'} <ArrowRight className="h-4 w-4" />
       </Link>
     </Panel>
   );
@@ -231,10 +269,11 @@ export default function StudentDashboard() {
   const deadlines = useList('/me/deadlines', 'deadlines');
   const submissions = useList('/submissions?limit=100', 'items');
   const status = statusInfo(me.profile?.internshipStatus);
-  // A completed internship keeps the "doing an internship" panel (documents stay viewable).
-  const interning = ['interning', 'completed'].includes(me.profile?.internshipStatus);
+  const completed = me.profile?.internshipStatus === 'completed';
+  // Panel 2 is active only while the internship is going on; once completed it is closed.
+  const interning = me.profile?.internshipStatus === 'interning';
   // Students already doing an internship no longer see the opportunities board.
-  const opportunities = useList(interning ? null : '/opportunities', 'opportunities');
+  const opportunities = useList(interning || completed ? null : '/opportunities', 'opportunities');
   // The internship agreement (or, for older students, their approved registration form).
   const intake = approvedInternship(submissions ?? []) ?? (submissions ?? []).find((s) => s.docType === 'agreement');
 
@@ -255,8 +294,8 @@ export default function StudentDashboard() {
       />
       <InternshipStageCard status={me.profile?.internshipStatus} />
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
-        <SeekingPanel active={!interning} completeness={me.completeness} opportunities={interning ? undefined : opportunities} intake={intake} />
-        <InterningPanel active={interning} intake={intake} submissions={submissions ?? []} deadlines={deadlines} />
+        <SeekingPanel active={!interning && !completed} completeness={me.completeness} opportunities={interning || completed ? undefined : opportunities} intake={intake} />
+        <InterningPanel active={interning} completed={completed} intake={intake} submissions={submissions ?? []} deadlines={deadlines} />
       </div>
       <DeadlineTable deadlines={deadlines} />
     </>

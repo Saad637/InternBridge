@@ -64,16 +64,24 @@ const academicUpdateSchema = z
   .strict()
   .refine((d) => d.regNo || d.program || d.semester || d.section, { message: 'Change at least one field.' });
 
-// Pakistani mobile number: 03XX-XXXXXXX, also accepted as 03XXXXXXXXX, +92 3XX XXXXXXX or
-// 0092 3XX XXXXXXX (spaces and dashes are ignored). It is always saved as 03XX-XXXXXXX.
-const PK_MOBILE = /^(?:\+92|0092|0)(3\d{2})(\d{7})$/;
-const PHONE_MESSAGE = 'Enter a Pakistani mobile number like 0300-1234567 or +92 300 1234567.';
-const pakistaniMobile = z
+// Phone number in international format: + then the country code and number, 8 to 15 digits in
+// all (the E.164 standard), e.g. +92 300 1234567, +44 20 7946 0958, +1 202 555 0100. Spaces,
+// dashes, dots and brackets are ignored, and 00 may be used instead of +. A Pakistani mobile typed
+// the local way (0300-1234567) is accepted too and turned into +92. Saved as +<digits>.
+const PK_MOBILE = /^0(3\d{9})$/;
+const INTERNATIONAL = /^\+[1-9]\d{7,14}$/;
+const PHONE_MESSAGE = 'Enter the phone number in international format with the country code, like +92 300 1234567 or +44 20 7946 0958.';
+function toInternational(value) {
+  let v = String(value).replace(/[\s\-().]/g, '');
+  if (v.startsWith('00')) v = `+${v.slice(2)}`;
+  if (PK_MOBILE.test(v)) v = `+92${v.slice(1)}`;
+  return v;
+}
+const internationalPhone = z
   .string()
   .trim()
-  .transform((v) => v.replace(/[\s-]/g, ''))
-  .refine((v) => PK_MOBILE.test(v), PHONE_MESSAGE)
-  .transform((v) => v.replace(PK_MOBILE, '0$1-$2'));
+  .transform(toInternational)
+  .refine((v) => INTERNATIONAL.test(v), PHONE_MESSAGE);
 
 // CNIC in the standard format XXXXX-XXXXXXX-X (13 digits with both dashes).
 const CNIC_PATTERN = /^\d{5}-\d{7}-\d$/;
@@ -82,11 +90,11 @@ const cnic = z.string().trim().regex(CNIC_PATTERN, 'CNIC must be 13 digits in th
 // Fields a student may edit about themself. Anything else (regNo, program, ...) is refused with 400.
 const ownProfileSchema = z
   .object({
-    phone: pakistaniMobile.optional(),
+    phone: internationalPhone.optional(),
     cnic: cnic.optional(),
     skills: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
   })
   .strict()
   .refine((d) => Object.keys(d).length > 0, { message: 'Send at least one field.' });
 
-module.exports = { PK_MOBILE, CNIC_PATTERN, studentListOptions, STUDENT_SORTS, studentParams, facultyParams, listStudentsQuery, listFacultyQuery, academicUpdateSchema, ownProfileSchema };
+module.exports = { INTERNATIONAL, toInternational, CNIC_PATTERN, studentListOptions, STUDENT_SORTS, studentParams, facultyParams, listStudentsQuery, listFacultyQuery, academicUpdateSchema, ownProfileSchema };

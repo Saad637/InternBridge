@@ -139,8 +139,8 @@ export default function ProfilePage() {
                   label="Phone number"
                   type="tel"
                   inputMode="tel"
-                  placeholder="0300-1234567"
-                  hint="Pakistani mobile number, like 0300-1234567."
+                  placeholder="+92 300 1234567"
+                  hint="International format with the country code, like +92 300 1234567 or +44 20 7946 0958."
                   error={errors.phone}
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}

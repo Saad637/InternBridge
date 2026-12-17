@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, FileUp, Lock, MessageSquare, Plus, Send } from 'lucide-react';
 import { api, errorMessage } from '../../api/client.js';
 import { useAutoRefresh } from '../../hooks/useFetch.js';
@@ -88,9 +88,13 @@ function ReviewHistory({ reviews }) {
   );
 }
 
+// true once the internship is completed: every document is view only (the server refuses changes too).
+const ClosedContext = createContext(false);
+
 // The open part of a row: the form or file chooser, and the Save / Submit buttons.
 function Editor({ doc, submission, weekNo, deadline, onChanged }) {
-  const locked = Boolean(deadline?.locked);
+  const closed = useContext(ClosedContext);
+  const locked = closed || Boolean(deadline?.locked);
   const editable = !locked && (!submission || EDITABLE.includes(submission.status));
   const [form, setForm] = useState(() => toFormState(submission?.form));
   const [file, setFile] = useState(null);
@@ -162,7 +166,8 @@ function Editor({ doc, submission, weekNo, deadline, onChanged }) {
       <p className="text-sm text-muted">
         {doc.help} Approved by: {doc.chain.join(', then ')}.
       </p>
-      {locked && <Alert tone="warning">The deadline has passed, so this document is view only. Ask the Internship Incharge for an extension.</Alert>}
+      {closed && <Alert tone="info">Your internship is completed, so this document is view only.</Alert>}
+      {locked && !closed && <Alert tone="warning">The deadline has passed, so this document is view only. Ask the Internship Incharge for an extension.</Alert>}
       {!locked && submission?.status === 'rejected' && (
         <Alert tone="warning">This document was rejected. Read the comment below, fix it (for the internship agreement you can enter a different company), then submit again.</Alert>
       )}
@@ -249,18 +254,19 @@ function DocumentRow({ doc, submission, weekNo, deadline, onChanged, title }) {
 
 // The weekly logs, shown in their place in the list (right after the internship proposal).
 function WeeklyLogs({ doc, logs, nextWeek, extraWeek, setExtraWeek, deadlines, onChanged }) {
+  const closed = useContext(ClosedContext);
   return (
     <section aria-label="Weekly logs" className="py-3">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">Weekly logs</h2>
-        {!extraWeek && nextWeek <= 20 && (
+        {!closed && !extraWeek && nextWeek <= 20 && (
           <Button variant="secondary" onClick={() => setExtraWeek(true)}>
             <Plus className="h-4 w-4" /> Add week {nextWeek}
           </Button>
         )}
       </div>
       <div className="space-y-3">
-        {logs.length === 0 && !extraWeek && <Card className="p-5 text-sm text-muted">No weekly logs yet. Add week 1 when your internship starts.</Card>}
+        {logs.length === 0 && !extraWeek && <Card className="p-5 text-sm text-muted">{closed ? 'No weekly logs were handed in.' : 'No weekly logs yet. Add week 1 when your internship starts.'}</Card>}
         {logs.map((s) => (
           <DocumentRow key={s._id} doc={doc} submission={s} weekNo={s.weekNo} title={`Week ${s.weekNo}`} deadline={deadlineFor(deadlines, 'weekly_log', s.weekNo)} onChanged={onChanged} />
         ))}
@@ -314,12 +320,20 @@ export default function DocumentsPage() {
   const logs = submissions.filter((s) => s.docType === 'weekly_log').sort((a, b) => a.weekNo - b.weekNo);
   const nextWeek = (logs.at(-1)?.weekNo ?? 0) + 1;
   const approved = submissions.filter((s) => s.status === 'approved').length;
+  const closed = me?.profile?.internshipStatus === 'completed';
 
   return (
     <>
-      <PageHeader eyebrow="Student" title="My documents" subtitle="Open a document to fill it in, upload a file, or read reviewer comments." chip={`${approved} approved`} />
+      <PageHeader eyebrow="Student" title="My documents" subtitle={closed ? 'Your internship is completed. Your documents are kept here to view and download.' : 'Open a document to fill it in, upload a file, or read reviewer comments.'} chip={`${approved} approved`} />
       <Alert tone="error">{error}</Alert>
-      {me?.supervisor === null && (
+      {closed && (
+        <div className="mb-4">
+          <Alert tone="info">
+            <Lock className="mr-1 inline h-4 w-4" /> Your internship is completed. Documents can no longer be submitted or changed.
+          </Alert>
+        </div>
+      )}
+      {!closed && me?.supervisor === null && (
         <div className="mb-4">
           <Alert tone="warning">
             You do not have a Faculty Supervisor yet. Start with the internship agreement: it goes to the Internship Incharge and needs no supervisor. After it is approved you get a supervisor, and then you can submit your other documents.
@@ -327,6 +341,7 @@ export default function DocumentsPage() {
         </div>
       )}
       {me?.supervisor && <p className="mb-4 text-sm text-muted">Your Faculty Supervisor: <span className="font-semibold text-slate-100">{me.supervisor.name}</span></p>}
+      <ClosedContext.Provider value={closed}>
       <div className="space-y-3">
         {DOCUMENTS.map((doc) =>
           doc.weekly ? (
@@ -336,6 +351,7 @@ export default function DocumentsPage() {
           )
         )}
       </div>
+      </ClosedContext.Provider>
     </>
   );
 }

@@ -204,6 +204,20 @@ describe('Internship completion', () => {
   });
 });
 
+describe('Documents after the internship is completed', () => {
+  test('a completed student can view but not add, change or submit documents', async () => {
+    const draft = await Submission.create({ student: w.csStudent1._id, docType: 'proposal', status: 'draft' });
+    await StudentProfile.updateOne({ _id: w.csStudent1._id }, { internshipStatus: 'completed' });
+    const pdf = Buffer.from('%PDF-1.4\n');
+    const add = await request(app).post('/api/v1/submissions').set('Authorization', `Bearer ${tokens.student}`).field('docType', 'final_report').attach('file', pdf, { filename: 'f.pdf', contentType: 'application/pdf' });
+    expect(add.status).toBe(403);
+    expect(add.body.error.code).toBe('INTERNSHIP_COMPLETED');
+    expect((await as('student').post(`/api/v1/submissions/${draft._id}/submit`)).status).toBe(403);
+    expect((await as('student').get(`/api/v1/submissions/${draft._id}`)).status).toBe(200);
+    expect((await as('student').get('/api/v1/submissions')).body.items).toHaveLength(1);
+  });
+});
+
 describe('Student marks', () => {
   beforeEach(async () => {
     await StudentProfile.updateOne({ _id: w.csStudent1._id }, { internshipStatus: 'interning' });
@@ -232,15 +246,17 @@ describe('Student marks', () => {
 });
 
 describe('Phone and CNIC on the student profile', () => {
-  test('valid Pakistani numbers are saved in one format', async () => {
+  test('international numbers are saved in one format', async () => {
     const res = await as('student').patch('/api/v1/me/profile', { phone: '+92 321 7654321', cnic: '35202-1234567-1' });
     expect(res.status).toBe(200);
-    expect(res.body.profile).toMatchObject({ phone: '0321-7654321', cnic: '35202-1234567-1' });
+    expect(res.body.profile).toMatchObject({ phone: '+923217654321', cnic: '35202-1234567-1' });
+    const uk = await as('student').patch('/api/v1/me/profile', { phone: '+44 20 7946 0958' });
+    expect(uk.body.profile.phone).toBe('+442079460958');
   });
 
   test.each([
-    [{ phone: '0321-765432' }, /Pakistani mobile number/],
-    [{ phone: '+1 202 555 0100' }, /Pakistani mobile number/],
+    [{ phone: '0321-765432' }, /international format/],
+    [{ phone: '202 555 0100' }, /international format/],
     [{ cnic: '3520212345671' }, /12345-1234567-1/],
     [{ cnic: '35202-123456-1' }, /12345-1234567-1/],
   ])('%j is refused', async (body, message) => {

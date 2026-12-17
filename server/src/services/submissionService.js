@@ -67,6 +67,14 @@ async function ownProfile(userId) {
   return student;
 }
 
+// Once the internship is completed (the Incharge released the final marks) the student's
+// documents are history: they can still be viewed and downloaded, but not added or changed.
+function assertInternshipNotCompleted(student) {
+  if (student.internshipStatus === 'completed') {
+    throw ApiError.forbidden('Your internship is completed, so your documents can no longer be added or changed. You can still view them.', 'INTERNSHIP_COMPLETED');
+  }
+}
+
 const byId = (id) => Submission.findById(id).populate(POPULATE);
 
 // POST /submissions: a student starts a document (saved as a draft).
@@ -81,6 +89,7 @@ async function createSubmission(userId, body, file, req) {
   if (file && !rules.needsFile && !rules.allowsFile) throw ApiError.badRequest(`${rules.label} is a form, not a file upload.`);
   const weekNo = body.weekNo ?? null;
 
+  assertInternshipNotCompleted(student);
   await assertOpen(student, body.docType, weekNo);
 
   if (await Submission.exists({ student: student._id, docType: body.docType, weekNo })) {
@@ -106,6 +115,7 @@ async function assertStudentCanEdit(submission, userId) {
   if (!EDITABLE_STATUSES.includes(submission.status)) {
     throw ApiError.conflict(`This document is ${submission.status.replace('_', ' ')} and can no longer be edited.`);
   }
+  assertInternshipNotCompleted(student);
   await assertOpen(student, submission.docType, submission.weekNo);
   return student;
 }

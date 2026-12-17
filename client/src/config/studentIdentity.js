@@ -4,10 +4,17 @@
 
 // ---- Phone and CNIC ----
 
-// Pakistani mobile: 03XX-XXXXXXX (also +92 3XX XXXXXXX or 0092...; spaces and dashes ignored).
-const PK_MOBILE = /^(?:\+92|0092|0)(3\d{2})(\d{7})$/;
-export const PHONE_MESSAGE = 'Enter a Pakistani mobile number like 0300-1234567 or +92 300 1234567.';
-export const phoneError = (value) => (!value.trim() || PK_MOBILE.test(value.replace(/[\s-]/g, '')) ? '' : PHONE_MESSAGE);
+// International format: + country code and number, 8 to 15 digits (E.164). 00 works instead of +,
+// and a Pakistani mobile typed the local way (0300-1234567) counts as +92 300 1234567.
+const INTERNATIONAL = /^\+[1-9]\d{7,14}$/;
+export const PHONE_MESSAGE = 'Enter the phone number in international format with the country code, like +92 300 1234567 or +44 20 7946 0958.';
+export function toInternational(value) {
+  let v = value.replace(/[\s\-().]/g, '');
+  if (v.startsWith('00')) v = `+${v.slice(2)}`;
+  if (/^03\d{9}$/.test(v)) v = `+92${v.slice(1)}`;
+  return v;
+}
+export const phoneError = (value) => (!value.trim() || INTERNATIONAL.test(toInternational(value)) ? '' : PHONE_MESSAGE);
 
 // CNIC: XXXXX-XXXXXXX-X.
 const CNIC = /^\d{5}-\d{7}-\d$/;

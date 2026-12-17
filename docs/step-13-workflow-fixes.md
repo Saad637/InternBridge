@@ -30,8 +30,9 @@ calendar is dark with white text, the chosen day is highlighted and the calendar
 
 ## 3. Phone and CNIC
 
-- Phone: a Pakistani mobile number. `0300-1234567`, `03001234567`, `+92 300 1234567` and
-  `0092...` are accepted and saved as `0300-1234567`.
+- Phone: international format with the country code (E.164, 8 to 15 digits), for example
+  `+92 300 1234567`, `+44 20 7946 0958`, `+1 202 555 0100`. `00` works instead of `+`, and a
+  Pakistani mobile typed the local way (`0300-1234567`) is turned into `+92...`. Saved as `+<digits>`.
 - CNIC: exactly `XXXXX-XXXXXXX-X`. The profile form adds the dashes while typing.
 - Checked in the browser (`config/studentIdentity.js`) and on the server
   (`validators/student.validators.js`). Values already in the database are not changed.
@@ -95,6 +96,10 @@ student. It now also sets `StudentProfile.internshipStatus` to the new value `co
 
 - Staff: "Internship completed" badge and filter on Students and Marks, and a count on Analytics.
 - Student: a status card on the dashboard: Not started, Currently interning, Internship completed.
+- The "Doing an internship" panel closes and the documents page becomes view only. The server
+  refuses new, changed or submitted documents with `INTERNSHIP_COMPLETED`.
+- While interning, the dashboard lists every document still missing or waiting for approval
+  (`remainingDocuments` in `client/src/config/documents.js`).
 - Read from the database (`GET /me`), so it is the same after a refresh or a new login.
 - Documents, marks and supervisor assignments are kept. Approving a document or assigning a
   supervisor later does not move a completed student back to "interning".
